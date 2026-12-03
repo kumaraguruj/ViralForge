@@ -7,7 +7,7 @@ export * from "./port";
 export * from "./run-tool";
 export * from "./verify-slugs";
 export * from "./slugs";
-export { createFakePort, type FakeOptions } from "./fake-port";
+export { createFakePort, type FakeOptions, type FakeProxyHandler } from "./fake-port";
 
 export const SLUG_SNAPSHOT: Readonly<Record<string, readonly string[]>> = snapshotJson;
 
