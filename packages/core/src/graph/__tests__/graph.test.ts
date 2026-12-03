@@ -151,6 +151,15 @@ describe("pipeline graph", () => {
     sec = 3;
   });
 
+  it("fails clearly when neither the channel nor the env sets a voice", async () => {
+    const { deps } = await makeDeps();
+    const graph = buildGraph({ ...deps, defaultVoiceId: "" }, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await expect(resumeRun(graph, runId, { type: "approve", draftId: d.id })).rejects.toThrow(/voice id/i);
+  });
+
   it("reject ends the run with status rejected", async () => {
     const { deps } = await makeDeps();
     const graph = buildGraph(deps, new MemorySaver());

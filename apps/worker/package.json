@@ -3,5 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "typecheck": "tsc -p .", "test": "vitest run --passWithNoTests" }
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run --passWithNoTests",
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "start": "tsx --env-file=../../.env src/index.ts"
+  },
+  "dependencies": {
+    "@langchain/langgraph": "^1.7.7",
+    "@viralforge/core": "workspace:*",
+    "@viralforge/db": "workspace:*",
+    "@viralforge/video": "workspace:*",
+    "bullmq": "^6.7.12",
+    "drizzle-orm": "^0.45.4",
+    "ioredis": "^5.11.1",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15"
+  }
 }

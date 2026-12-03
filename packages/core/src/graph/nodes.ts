@@ -175,7 +175,8 @@ export function makeNodes(deps: GraphDeps) {
       const draft = s.drafts.find((d) => d.id === s.approvedDraftId);
       if (!draft) throw new Error("no approved draft");
       const channel = await loadChannel(deps.db, s.channelId);
-      const voiceId = channel.voiceId ?? deps.defaultVoiceId;
+      const voiceId = channel.voiceId || deps.defaultVoiceId;
+      if (!voiceId) throw new Error(`No ElevenLabs voice id: set one for ${channel.handle} on the Channels page or ELEVENLABS_DEFAULT_VOICE_ID`);
       const dir = runDir(deps, s.runId);
       await mkdir(dir, { recursive: true });
 
