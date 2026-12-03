@@ -102,6 +102,19 @@ describe("pipeline graph", () => {
     expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("awaiting_gate_a");
   });
 
+  it("announces each gate once, not again when the gate resumes", async () => {
+    const { deps, emit } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await startRun(graph, { runId, channelId: channel.id });
+    // The web app claims the gate (moves status on) before the worker resumes it.
+    await db.update(runs).set({ status: "drafting" }).where(eq(runs.id, runId));
+    const snap = await runSnapshot(graph, runId);
+    await resumeRun(graph, runId, { type: "pickCandidate", candidateId: snap.values.candidates[0]!.id });
+    const gates = (emit.mock.calls as unknown as [{ node: string; kind: string }][]).map((c) => c[0]).filter((e) => e.kind === "gate").map((e) => e.node);
+    expect(gates).toEqual(["pick", "gateA"]);
+  });
+
   it("rewrite regenerates only the targeted draft and appends rewriteHistory", async () => {
     const { deps } = await makeDeps();
     const graph = buildGraph(deps, new MemorySaver());

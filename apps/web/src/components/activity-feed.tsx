@@ -44,7 +44,7 @@ export function ActivityFeed({ initial, runId, onEvent }: { initial: FeedItem[];
             return (
               <li key={it.id ?? `${it.node}-${i}`} className="flex items-start gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-[var(--surface)]">
                 <Icon size={15} className={cn("mt-0.5 shrink-0", it.kind === "error" ? "text-rose-400" : it.kind === "gate" ? "text-pink-400" : "text-[var(--ink-faint)]")} />
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <span className="font-mono text-xs text-violet-500 dark:text-violet-300">{it.node}</span> <span className="text-[var(--ink)]">{it.message}</span>
                 </span>
                 <span className="shrink-0 font-mono text-[11px] text-[var(--ink-faint)]">

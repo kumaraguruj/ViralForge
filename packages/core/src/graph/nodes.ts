@@ -54,6 +54,15 @@ async function setStatus(deps: GraphDeps, runId: string, status: RunStatus, extr
   await deps.db.update(runs).set({ status, ...extra }).where(eq(runs.id, runId));
 }
 
+/**
+ * The step before a gate opens it (status + one activity event). Gate nodes never touch status themselves:
+ * LangGraph re-runs a gate node on resume, and by then the web app has already claimed the gate.
+ */
+async function openGate(deps: GraphDeps, runId: string, status: "awaiting_pick" | "awaiting_gate_a" | "awaiting_gate_b", node: string, message: string): Promise<void> {
+  await setStatus(deps, runId, status);
+  await deps.emit({ runId, node, kind: "gate", message });
+}
+
 async function loadChannel(db: Db, id: string): Promise<ChannelRow> {
   const [row] = await db.select().from(channels).where(eq(channels.id, id));
   if (!row) throw new Error(`channel ${id} not found`);
@@ -100,13 +109,12 @@ export function makeNodes(deps: GraphDeps) {
           .onConflictDoNothing();
       }
       await deps.emit({ runId: s.runId, node: "scout", kind: "end", message: `${candidates.length} safe candidates` });
+      if (!s.selectedCandidateId) await openGate(deps, s.runId, "awaiting_pick", "pick", "Waiting for a topic pick");
       return { candidates, status: "awaiting_pick" };
     },
 
     async pick(s: PipelineValues): Promise<PipelineUpdate> {
       if (s.selectedCandidateId) return {};
-      await setStatus(deps, s.runId, "awaiting_pick");
-      await deps.emit({ runId: s.runId, node: "pick", kind: "gate", message: "Waiting for a topic pick" });
       const decision = PickDecision.parse(interrupt({ gate: "pick" }));
       if (!s.candidates.some((c) => c.id === decision.candidateId)) throw new Error(`unknown candidate ${decision.candidateId}`);
       await setStatus(deps, s.runId, "drafting", { selectedCandidateId: decision.candidateId });
@@ -133,12 +141,11 @@ export function makeNodes(deps: GraphDeps) {
         for (const d of drafts) await saveDraftVersion(deps.db, s.runId, d, s.drafts.length > 0 ? "regenerate" : "generated", feedback ?? null);
       }
       await deps.emit({ runId: s.runId, node: "creator", kind: "end", message: s.rewriteTarget ? "Rewrote 1 draft" : `Wrote ${drafts.length} drafts` });
+      await openGate(deps, s.runId, "awaiting_gate_a", "gateA", "Scripts waiting for approval");
       return { drafts, rewriteTarget: null, pendingFeedback: null, approvedDraftId: null };
     },
 
     async gateA(s: PipelineValues): Promise<PipelineUpdate> {
-      await setStatus(deps, s.runId, "awaiting_gate_a");
-      await deps.emit({ runId: s.runId, node: "gateA", kind: "gate", message: "Scripts waiting for approval" });
       const decision = GateADecision.parse(interrupt({ gate: "A" }));
       const now = deps.now();
       switch (decision.type) {
@@ -230,11 +237,12 @@ export function makeNodes(deps: GraphDeps) {
         .onConflictDoUpdate({ target: renderJobs.renderHash, set: { runId: s.runId } })
         .returning();
       if (!(job?.videoPath && (await exists(job.videoPath)))) {
-        let lastEmit = 0;
+        let lastStep = -1;
         await deps.render.short(props, videoPath, (p) => {
-          const t = Date.now();
-          if (t - lastEmit < 1000) return;
-          lastEmit = t;
+          // Report in 25 % steps so the activity feed stays readable.
+          const step = Math.floor(p * 4);
+          if (step === lastStep || step >= 4) return;
+          lastStep = step;
           void deps.db.update(renderJobs).set({ progress: p }).where(eq(renderJobs.renderHash, renderHash));
           void deps.emit({ runId: s.runId, node: "producer", kind: "tool", message: `render ${Math.round(p * 100)}%` });
         });
@@ -249,6 +257,7 @@ export function makeNodes(deps: GraphDeps) {
         .set({ status: "done", thumbnailPath, videoPath: finalVideo })
         .where(and(eq(renderJobs.renderHash, renderHash)));
       await deps.emit({ runId: s.runId, node: "producer", kind: "end", message: `Rendered ${props.durationSec.toFixed(1)}s Short` });
+      await openGate(deps, s.runId, "awaiting_gate_b", "gateB", "Video waiting for final approval");
       return {
         renderHash,
         renderJob: { renderHash, status: "done", progress: 1 },
@@ -258,8 +267,6 @@ export function makeNodes(deps: GraphDeps) {
     },
 
     async gateB(s: PipelineValues): Promise<PipelineUpdate> {
-      await setStatus(deps, s.runId, "awaiting_gate_b");
-      await deps.emit({ runId: s.runId, node: "gateB", kind: "gate", message: "Video waiting for final approval" });
       const decision = parseGateBDecision(interrupt({ gate: "B" }), deps.now());
       if (decision.type === "sendBack") {
         return {

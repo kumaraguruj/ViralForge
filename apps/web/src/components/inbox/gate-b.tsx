@@ -30,7 +30,7 @@ export function GateB({ runId, draft, video }: { runId: string; draft: ContentDr
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_1fr]">
       <div className="mx-auto w-full max-w-[360px]">
-        <video data-testid="final-video" src={video.src} poster={video.thumbnail ?? undefined} controls playsInline className="aspect-[9/16] w-full rounded-2xl border border-[var(--line)] bg-black object-cover" />
+        <video data-testid="final-video" src={video.src} controls playsInline preload="metadata" className="aspect-[9/16] w-full rounded-2xl border border-[var(--line)] bg-black object-cover" />
       </div>
       <div className="space-y-4">
         <label className="block text-sm">
