@@ -16,7 +16,7 @@ export const RewriteEntry = z.object({
 });
 export type RewriteEntry = z.infer<typeof RewriteEntry>;
 
-export const RenderJob = z.object({
+export const RenderJobState = z.object({
   renderHash: z.string(),
   status: z.enum(["queued", "rendering", "done", "failed"]),
   progress: z.number().min(0).max(1),
@@ -29,6 +29,7 @@ export const VideoAsset = z.object({
   durationSec: z.number().positive(),
 });
 export type VideoAsset = z.infer<typeof VideoAsset>;
+export type RenderJobState = z.infer<typeof RenderJobState>;
 
 export const UploadResult = z.object({
   videoId: z.string(),
@@ -52,7 +53,7 @@ export const GraphState = z.object({
   pendingFeedback: z.string().nullable(),
   approvedDraftId: z.string().nullable(),
   renderHash: z.string().nullable(),
-  renderJob: RenderJob.nullable(),
+  renderJob: RenderJobState.nullable(),
   videoAsset: VideoAsset.nullable(),
   uploadResult: UploadResult.nullable(),
   status: RunStatus,

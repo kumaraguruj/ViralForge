@@ -1,0 +1,220 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MemorySaver } from "@langchain/langgraph";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { drafts as draftsTable, draftVersions, renderJobs, runs } from "@viralforge/db";
+import { eq } from "drizzle-orm";
+import { __resetGuardCache, createFakePort, type FakeProxyHandler } from "../../composio";
+import { createFakeLlm } from "../../llm";
+import { createFsBlobStore } from "../../agents/producer";
+import { resetDb, seedChannelAndRun, testDb, TEST_DATABASE_URL } from "../../__tests__/support/db";
+import { buildGraph, createPostgresCheckpointer, resumeRun, retryRun, runSnapshot, startRun, type GraphDeps } from "../index";
+
+const { db, close } = testDb();
+afterAll(close);
+
+/** ElevenLabs stand-in: tiny fake mp3 bytes and per-character timings so the total lasts `totalSec`. */
+function tts(totalSec: () => number): FakeProxyHandler {
+  return async (req) => {
+    if (!req.endpoint.includes("/with-timestamps")) return undefined;
+    const chars = Array.from((req.body as { text: string }).text);
+    const per = totalSec() / chars.length;
+    return {
+      ok: true,
+      data: {
+        audio_base64: Buffer.from("ID3-fake").toString("base64"),
+        alignment: { characters: chars, character_start_times_seconds: chars.map((_, i) => i * per), character_end_times_seconds: chars.map((_, i) => (i + 1) * per) },
+      },
+    };
+  };
+}
+
+async function makeDeps(opts: { ttsSec?: () => number } = {}) {
+  const dataDir = await mkdtemp(join(tmpdir(), "graph-"));
+  const hash = (props: unknown) => createHash("sha256").update(JSON.stringify(props)).digest("hex");
+  const render = {
+    hash: vi.fn(async (props: unknown) => hash(props)),
+    short: vi.fn(async (props: unknown, out: string) => {
+      await writeFile(out, "mp4");
+      return { path: out, renderHash: hash(props) };
+    }),
+    thumbnail: vi.fn(async (_text: string, out: string) => {
+      await writeFile(out, "png");
+      return out;
+    }),
+  };
+  const emit = vi.fn(async () => {});
+  const deps: GraphDeps = {
+    db,
+    composio: createFakePort({ proxyHandlers: [tts(opts.ttsSec ?? (() => 3))] }),
+    llm: createFakeLlm(),
+    blob: createFsBlobStore(join(dataDir, "blobs"), "http://localhost:3000/api/media"),
+    render,
+    emit,
+    now: () => new Date("2026-12-03T10:00:00Z"),
+    schedulePublicFlip: vi.fn(async () => {}),
+    userId: "u1",
+    dataDir,
+    elevenLabsAccountId: "fake-eleven",
+    defaultVoiceId: "voice-ta",
+    youtubeReadAccountId: "fake-read",
+    toolDeps: { sleep: async () => {} },
+  };
+  return { deps, render, emit };
+}
+
+async function newRun() {
+  const { channel, runId } = await seedChannelAndRun(db);
+  await db.update(runs).set({ status: "scouting" }).where(eq(runs.id, runId));
+  return { channel, runId };
+}
+
+const meta = { title: "Final title", description: "Final description.", tags: ["comedy"] };
+
+beforeEach(async () => {
+  __resetGuardCache();
+  await resetDb(db);
+});
+
+async function toGateA(graph: ReturnType<typeof buildGraph>, runId: string, channelId: string) {
+  await startRun(graph, { runId, channelId });
+  const snap = await runSnapshot(graph, runId);
+  await resumeRun(graph, runId, { type: "pickCandidate", candidateId: snap.values.candidates[0]!.id });
+}
+
+describe("pipeline graph", () => {
+  it("pauses for a pick, then stops at gate A with 3 drafts", async () => {
+    const { deps } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await startRun(graph, { runId, channelId: channel.id });
+    expect((await runSnapshot(graph, runId)).gate).toBe("pick");
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("awaiting_pick");
+
+    const snap0 = await runSnapshot(graph, runId);
+    await resumeRun(graph, runId, { type: "pickCandidate", candidateId: snap0.values.candidates[0]!.id });
+    const snap = await runSnapshot(graph, runId);
+    expect(snap.gate).toBe("A");
+    expect(snap.values.drafts).toHaveLength(3);
+    expect(await db.select().from(draftsTable).where(eq(draftsTable.runId, runId))).toHaveLength(3);
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("awaiting_gate_a");
+  });
+
+  it("rewrite regenerates only the targeted draft and appends rewriteHistory", async () => {
+    const { deps } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const before = (await runSnapshot(graph, runId)).values.drafts;
+    await resumeRun(graph, runId, { type: "rewrite", draftId: before[1]!.id, feedback: "sharper ending" });
+    const after = await runSnapshot(graph, runId);
+    expect(after.gate).toBe("A");
+    expect(after.values.drafts[0]).toEqual(before[0]);
+    expect(after.values.drafts[2]).toEqual(before[2]);
+    expect(after.values.drafts[1]!.id).toBe(before[1]!.id);
+    expect(after.values.rewriteHistory).toEqual([expect.objectContaining({ draftId: before[1]!.id, feedback: "sharper ending", source: "gateA" })]);
+    const versions = await db.select().from(draftVersions).where(eq(draftVersions.draftId, before[1]!.id));
+    expect(versions.map((v) => v.reason)).toEqual(["generated", "rewrite"]);
+  });
+
+  it("approve with edits flows to gate B with the edited title", async () => {
+    const { deps, render } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[1]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id, edits: { title: "புது தலைப்பு" } });
+    const snap = await runSnapshot(graph, runId);
+    expect(snap.gate).toBe("B");
+    expect(snap.values.approvedDraftId).toBe(d.id);
+    expect(snap.values.drafts.find((x) => x.id === d.id)!.title).toBe("புது தலைப்பு");
+    expect(snap.values.videoAsset).toMatchObject({ durationSec: 3 });
+    expect(render.short).toHaveBeenCalledTimes(1);
+    const [job] = await db.select().from(renderJobs).where(eq(renderJobs.runId, runId));
+    expect(job).toMatchObject({ status: "done" });
+  });
+
+  it("routes a voiceover over 60 s back to the creator with trim feedback", async () => {
+    let sec = 61.2;
+    const { deps, render } = await makeDeps({ ttsSec: () => sec });
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    const snap = await runSnapshot(graph, runId);
+    expect(snap.gate).toBe("A");
+    expect(render.short).not.toHaveBeenCalled();
+    expect(snap.values.rewriteHistory.at(-1)).toMatchObject({ draftId: d.id, source: "producer", feedback: "Voiceover was 61.2s; trim to ≤ 55 s." });
+    sec = 3;
+  });
+
+  it("reject ends the run with status rejected", async () => {
+    const { deps } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    await resumeRun(graph, runId, { type: "reject", reason: "not funny" });
+    expect((await runSnapshot(graph, runId)).gate).toBeNull();
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("rejected");
+  });
+
+  it("publishes privately from gate B and finishes the run", async () => {
+    const { deps } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    await resumeRun(graph, runId, { type: "private", meta });
+    const snap = await runSnapshot(graph, runId);
+    expect(snap.gate).toBeNull();
+    expect(snap.values.uploadResult).toMatchObject({ privacyStatus: "private", syntheticFlagSet: true });
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("done");
+  });
+
+  it("sendBack from gate B returns to gate A with the feedback recorded", async () => {
+    const { deps } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[2]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    await resumeRun(graph, runId, { type: "sendBack", feedback: "too slow" });
+    const snap = await runSnapshot(graph, runId);
+    expect(snap.gate).toBe("A");
+    expect(snap.values.rewriteHistory.at(-1)).toMatchObject({ draftId: d.id, source: "gateB", feedback: "too slow" });
+  });
+
+  it("resumes after a process restart from the Postgres checkpointer", async () => {
+    const { runId, channel } = await newRun();
+    const a = await makeDeps();
+    const saver1 = await createPostgresCheckpointer(TEST_DATABASE_URL);
+    await toGateA(buildGraph(a.deps, saver1), runId, channel.id);
+    await saver1.end();
+
+    const b = await makeDeps();
+    const saver2 = await createPostgresCheckpointer(TEST_DATABASE_URL);
+    const graph2 = buildGraph(b.deps, saver2);
+    const d = (await runSnapshot(graph2, runId)).values.drafts[0]!;
+    await resumeRun(graph2, runId, { type: "approve", draftId: d.id });
+    expect((await runSnapshot(graph2, runId)).gate).toBe("B");
+    await saver2.end();
+  });
+
+  it("retry after a crash in the producer does not re-render an existing renderHash", async () => {
+    const { deps, render } = await makeDeps();
+    render.thumbnail.mockRejectedValueOnce(new Error("chrome crashed"));
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await expect(resumeRun(graph, runId, { type: "approve", draftId: d.id })).rejects.toThrow(/chrome crashed/);
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("failed");
+    await retryRun(graph, runId);
+    expect((await runSnapshot(graph, runId)).gate).toBe("B");
+    expect(render.short).toHaveBeenCalledTimes(1);
+  });
+});
