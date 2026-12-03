@@ -18,3 +18,4 @@ export function createComposioPort(env: NodeJS.ProcessEnv, fake: FakeOptions = {
   if (!key) throw new Error("COMPOSIO_API_KEY is required unless VIRALFORGE_FAKE_EXTERNALS=1");
   return createSdkPort(key);
 }
+export * from "./channel-guard";
