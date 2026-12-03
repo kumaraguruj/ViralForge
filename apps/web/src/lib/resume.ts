@@ -1,4 +1,4 @@
-import { approvals, runs, trendCandidates, type Db, type RunStatus } from "@viralforge/db";
+import { approvals, drafts, runs, trendCandidates, type Db, type RunStatus } from "@viralforge/db";
 import { GateADecision, parseGateBDecision, PickDecision } from "@viralforge/core/schemas/index";
 import type { GraphJob } from "@viralforge/core/queues";
 import { and, eq } from "drizzle-orm";
@@ -46,6 +46,10 @@ export async function handleResume(deps: ResumeDeps, runId: string, body: unknow
       next = "drafting";
     } else if (gate === "A") {
       const d = GateADecision.parse(body);
+      if (d.type === "approve" || d.type === "rewrite") {
+        const [draft] = await deps.db.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.runId, runId), eq(drafts.id, d.draftId)));
+        if (!draft) return { status: 400, body: { error: "That draft was replaced. Reload the page to see the current drafts." } };
+      }
       resume = d;
       next = d.type === "approve" ? "producing" : d.type === "reject" ? "rejected" : "drafting";
     } else {
@@ -60,7 +64,14 @@ export async function handleResume(deps: ResumeDeps, runId: string, body: unknow
   const claimed = await deps.db.update(runs).set({ status: next }).where(and(eq(runs.id, runId), eq(runs.status, run.status))).returning({ id: runs.id });
   if (claimed.length === 0) return { status: 409, body: { error: "Someone already acted on this gate" } };
 
+  let jobId: string;
+  try {
+    jobId = await deps.enqueue({ kind: "resume", runId, resume });
+  } catch (err) {
+    // Nothing will process this decision: give the gate back so the user can try again.
+    await deps.db.update(runs).set({ status: run.status }).where(eq(runs.id, runId));
+    throw err;
+  }
   await deps.db.insert(approvals).values({ runId, gate, decision: resume });
-  const jobId = await deps.enqueue({ kind: "resume", runId, resume });
   return { status: 202, body: { jobId, status: next } };
 }

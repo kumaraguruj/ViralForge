@@ -41,11 +41,15 @@ function queueFor(name: string, target: QueueTarget): Queue {
   return q;
 }
 
-/** Graph jobs are never auto-retried: a failed run waits for the Resume button. */
+/**
+ * Graph jobs retry only while their run is locked by another job (the worker throws UnrecoverableError for
+ * everything else, and the run waits for the Resume button).
+ */
 export async function enqueueGraphJob(job: GraphJob, target: QueueTarget): Promise<string> {
   const added = await queueFor(GRAPH_QUEUE, target).add(job.kind, job, {
     jobId: `${job.runId}:${job.kind}:${Date.now()}`,
-    attempts: 1,
+    attempts: 12,
+    backoff: { type: "custom" },
     removeOnComplete: 1000,
     removeOnFail: 1000,
   });

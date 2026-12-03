@@ -1,6 +1,8 @@
 import { Command, END, START, StateGraph, isGraphInterrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
 import { channels, runs } from "@viralforge/db";
 import { eq } from "drizzle-orm";
+import { ChannelNotConnectedError } from "../agents/publisher";
+import { ChannelMismatchError } from "../composio";
 import type { GateADecision, GateBDecision, PickDecision } from "../schemas";
 import { makeNodes, type GraphDeps } from "./nodes";
 import { PipelineState, type PipelineUpdate, type PipelineValues } from "./state";
@@ -16,7 +18,9 @@ function guarded(deps: GraphDeps, name: string, fn: NodeFn): NodeFn {
     } catch (err) {
       if (isGraphInterrupt(err)) throw err;
       const message = err instanceof Error ? err.message : String(err);
-      await deps.db.update(runs).set({ status: "failed", error: `${name}: ${message}` }).where(eq(runs.id, s.runId));
+      // A wrong or missing channel account can't be fixed by retrying: block until the Channels page is fixed.
+      const blocked = err instanceof ChannelMismatchError || err instanceof ChannelNotConnectedError;
+      await deps.db.update(runs).set({ status: blocked ? "blocked" : "failed", error: `${name}: ${message}` }).where(eq(runs.id, s.runId));
       await deps.emit({ runId: s.runId, node: name, kind: "error", message, latencyMs: Date.now() - started });
       throw err;
     }
@@ -35,11 +39,11 @@ export function buildGraph(deps: GraphDeps, checkpointer: BaseCheckpointSaver) {
     .addNode("publisher", guarded(deps, "publisher", n.publisher))
     .addEdge(START, "scout")
     .addEdge("scout", "pick")
-    .addEdge("pick", "creator")
+    .addConditionalEdges("pick", (s) => (s.route === "pick" ? "pick" : "creator"), ["pick", "creator"])
     .addEdge("creator", "gateA")
-    .addConditionalEdges("gateA", (s) => (s.route === "producer" ? "producer" : s.route === "creator" ? "creator" : END), ["producer", "creator", END])
+    .addConditionalEdges("gateA", (s) => (s.route === "producer" || s.route === "creator" || s.route === "gateA" ? s.route : END), ["producer", "creator", "gateA", END])
     .addConditionalEdges("producer", (s) => (s.route === "creator" ? "creator" : "gateB"), ["creator", "gateB"])
-    .addConditionalEdges("gateB", (s) => (s.route === "publisher" ? "publisher" : "creator"), ["publisher", "creator"])
+    .addConditionalEdges("gateB", (s) => (s.route === "publisher" || s.route === "gateB" ? s.route : "creator"), ["publisher", "gateB", "creator"])
     .addEdge("publisher", END)
     .compile({ checkpointer });
 }

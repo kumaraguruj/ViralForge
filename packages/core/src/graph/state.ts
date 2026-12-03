@@ -2,7 +2,7 @@ import { Annotation } from "@langchain/langgraph";
 import type { ContentDraft, Language, RenderJobState, RewriteEntry, RunStatus, TrendCandidate, UploadResult, VideoAsset } from "../schemas";
 import type { PublishDecision } from "../agents/publisher";
 
-export type Route = "creator" | "producer" | "gateB" | "publisher" | "end" | null;
+export type Route = "pick" | "creator" | "gateA" | "producer" | "gateB" | "publisher" | "end" | null;
 
 const last = <T>(fallback: () => T) => Annotation<T>({ reducer: (_prev, next) => next, default: fallback });
 

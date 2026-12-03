@@ -64,7 +64,6 @@ async function deps(): Promise<GraphDeps> {
     },
     emit: async () => {},
     now: () => new Date(),
-    schedulePublicFlip: async () => {},
     userId: "u1",
     dataDir,
     elevenLabsAccountId: "fake-eleven",
@@ -111,13 +110,37 @@ describe("graph worker", () => {
     await listener.end();
   }, 30_000);
 
-  it("refuses a second job for a run that is already being processed", async () => {
+  it("refuses a second holder of a run's lock", async () => {
     worker = await startGraphWorker({ deps: await deps(), checkpointer: new MemorySaver(), redisUrl: REDIS_URL, queuePrefix: `test-${Date.now()}` });
     const { runId } = await newRun();
-    const lock = await worker.lockRun(runId);
-    expect(lock).toBe(true);
-    await expect(worker.lockRun(runId)).resolves.toBe(false);
-    await worker.unlockRun(runId);
-    await expect(worker.lockRun(runId)).resolves.toBe(true);
+    expect(await worker.lockRun(runId, "a")).toBe(true);
+    expect(await worker.lockRun(runId, "b")).toBe(false);
+    await worker.unlockRun(runId, "b"); // not the holder: no effect
+    expect(await worker.lockRun(runId, "b")).toBe(false);
+    await worker.unlockRun(runId, "a");
+    expect(await worker.lockRun(runId, "b")).toBe(true);
+  }, 30_000);
+
+  it("retries a job that found its run locked, and completes once the lock is free", async () => {
+    worker = await startGraphWorker({ deps: await deps(), checkpointer: new MemorySaver(), redisUrl: REDIS_URL, queuePrefix: `test-${Date.now()}`, retryDelayMs: 200 });
+    const { runId, channelId } = await newRun();
+    await worker.lockRun(runId, "crashed-worker");
+    await enqueueGraphJob({ kind: "start", runId, channelId }, { redisUrl: REDIS_URL, prefix: worker.prefix });
+    await new Promise((r) => setTimeout(r, 700));
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("scouting");
+    await worker.unlockRun(runId, "crashed-worker");
+    await waitForStatus(runId, "awaiting_pick");
+  }, 30_000);
+
+  it("keeps renewing the lock while a long job runs", async () => {
+    const d = await deps();
+    const slowScout = d.composio.execute;
+    d.composio = { ...d.composio, execute: async (slug, args, ctx) => (await new Promise((r) => setTimeout(r, slug === "YOUTUBE_LIST_MOST_POPULAR_VIDEOS" ? 1200 : 0)), slowScout(slug, args, ctx)) };
+    worker = await startGraphWorker({ deps: d, checkpointer: new MemorySaver(), redisUrl: REDIS_URL, queuePrefix: `test-${Date.now()}`, lockTtlMs: 300, heartbeatMs: 100 });
+    const { runId, channelId } = await newRun();
+    await enqueueGraphJob({ kind: "start", runId, channelId }, { redisUrl: REDIS_URL, prefix: worker.prefix });
+    await new Promise((r) => setTimeout(r, 800)); // well past the 300 ms TTL
+    expect(await worker.lockRun(runId, "intruder")).toBe(false);
+    await waitForStatus(runId, "awaiting_pick");
   }, 30_000);
 });

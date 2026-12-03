@@ -4,7 +4,10 @@ import { ActivityFeed, type FeedItem } from "@/components/activity-feed";
 import { CandidateList } from "@/components/inbox/candidate-list";
 import { GateA } from "@/components/inbox/gate-a";
 import { GateB } from "@/components/inbox/gate-b";
+import { DisclosureCard } from "@/components/inbox/disclosure-card";
 import { RetryButton } from "@/components/inbox/retry-button";
+import { canResume } from "@/lib/retry";
+import Link from "next/link";
 import { RunLive } from "@/components/inbox/run-live";
 import { PipelineRail } from "@/components/pipeline-rail";
 import { Card } from "@/components/ui/card";
@@ -81,9 +84,22 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
         </Card>
       )}
 
-      {run.status === "failed" && (
+      {run.status === "blocked" && view.upload?.pendingPublic && (
+        <Card><DisclosureCard runId={runId} videoUrl={view.upload.url} pending={view.upload.pendingPublic} /></Card>
+      )}
+
+      {run.status === "blocked" && !view.upload?.pendingPublic && (
+        <Card className="space-y-2">
+          <p role="alert" className="text-sm text-rose-500">Blocked: {run.error}</p>
+          <p className="text-sm text-[var(--ink-soft)]">
+            Fix the publishing account on the <Link href={view.channel ? `/channels/${view.channel.id}` : "/channels"} className="text-violet-600 hover:underline dark:text-violet-300">Channels page</Link>, verify it, then start a new run.
+          </p>
+        </Card>
+      )}
+
+      {canResume(run, new Date()) && (
         <Card className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-rose-500">Stopped at {run.error}</p>
+          <p className="text-sm text-rose-500">{run.status === "failed" ? `Stopped at ${run.error}` : "This step has gone quiet; the worker may have restarted."}</p>
           <RetryButton runId={runId} />
         </Card>
       )}

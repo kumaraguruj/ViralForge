@@ -50,7 +50,6 @@ async function setup(port = spyPort(), extra: Partial<PublisherDeps> = {}) {
     blob: createFsBlobStore(blobRoot, "http://localhost:3000/api/media"),
     userId: "u1",
     now: () => new Date("2026-12-03T10:00:00Z"),
-    schedulePublicFlip: vi.fn(async () => {}),
     toolDeps: { sleep: async () => {} },
     ...extra,
   };
@@ -100,6 +99,17 @@ describe("publish", () => {
     expect(port.stageFile).toHaveBeenCalledTimes(2);
   });
 
+  it("does not retry the upload itself on a 5xx (it may already have been accepted)", async () => {
+    const base = createFakePort();
+    const port = spyPort({
+      ...base,
+      execute: async (slug, args, ctx) => (slug === "YOUTUBE_MULTIPART_UPLOAD_VIDEO" ? { ok: false, status: 503, message: "upstream timeout" } : base.execute(slug, args, ctx)),
+    });
+    const { deps, input } = await setup(port);
+    await expect(publish(deps, input({ type: "private", meta }))).rejects.toThrow(/503|timeout/);
+    expect(uploadCalls(port)).toHaveLength(1);
+  });
+
   it("throws after a second 404", async () => {
     const base = createFakePort();
     const port = spyPort({
@@ -119,22 +129,27 @@ describe("publish", () => {
     expect(res.publishAt).toBe("2026-12-03T14:30:00.000Z");
   });
 
-  it("falls back to schedulePublicFlip when the status PUT fails on a schedule", async () => {
+  it("keeps a scheduled video private and pending when the AI-content label can't be set", async () => {
     const base = createFakePort();
     const port = spyPort({ ...base, proxy: async () => ({ ok: false, status: 400, message: "containsSyntheticMedia: unknown field" }) });
-    const { deps, input, channel } = await setup(port);
+    const { deps, input } = await setup(port);
     const res = await publish(deps, input({ type: "schedule", publishAtUtc: "2026-12-03T14:30:00.000Z", meta }));
-    expect(deps.schedulePublicFlip).toHaveBeenCalledWith(res.videoId, "2026-12-03T14:30:00.000Z", channel.id);
-    expect(res.syntheticFlagSet).toBe(false);
+    expect(res).toMatchObject({ privacyStatus: "private", syntheticFlagSet: false, pendingPublic: { type: "schedule", publishAtUtc: "2026-12-03T14:30:00.000Z" } });
   });
 
-  it("falls back to YOUTUBE_UPDATE_VIDEO for publishNow when the status PUT fails", async () => {
+  it("never makes a publishNow video public without the AI-content label", async () => {
     const base = createFakePort();
     const port = spyPort({ ...base, proxy: async () => ({ ok: false, status: 400, message: "bad" }) });
     const { deps, input } = await setup(port);
     const res = await publish(deps, input({ type: "publishNow", meta }));
-    expect(port.execute.mock.calls.find((c) => c[0] === "YOUTUBE_UPDATE_VIDEO")?.[1]).toMatchObject({ video_id: res.videoId, privacy_status: "public" });
-    expect(res).toMatchObject({ privacyStatus: "public", syntheticFlagSet: false });
+    expect(port.execute.mock.calls.some((c) => c[0] === "YOUTUBE_UPDATE_VIDEO")).toBe(false);
+    expect(res).toMatchObject({ privacyStatus: "private", syntheticFlagSet: false, pendingPublic: { type: "publishNow" } });
+  });
+
+  it("has no pending step when the label was set", async () => {
+    const { deps, input } = await setup();
+    const res = await publish(deps, input({ type: "publishNow", meta }));
+    expect(res.pendingPublic ?? null).toBeNull();
   });
 
   it("blocks before any write when the daily upload bucket is used up", async () => {

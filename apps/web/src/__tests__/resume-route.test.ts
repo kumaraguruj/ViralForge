@@ -57,6 +57,25 @@ describe("handleResume", () => {
     expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("producing");
   });
 
+  it("rejects an approve for a draft that isn't in the run (stale tab)", async () => {
+    const runId = await runAt("awaiting_gate_a");
+    const { d, enqueue } = deps();
+    expect((await handleResume(d, runId, { type: "approve", draftId: "gone" })).status).toBe(400);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("awaiting_gate_a");
+  });
+
+  it("puts the gate back when the job can't be queued", async () => {
+    const runId = await runAt("awaiting_gate_a");
+    await db.insert(drafts).values({ id: "d1", runId, angle: "a", content: {} });
+    const enqueue = vi.fn(async () => {
+      throw new Error("redis down");
+    });
+    await expect(handleResume({ db, enqueue, now: () => now }, runId, { type: "approve", draftId: "d1" })).rejects.toThrow(/redis down/);
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("awaiting_gate_a");
+    expect(await db.select().from(approvals).where(eq(approvals.runId, runId))).toHaveLength(0);
+  });
+
   it("rejects an edit that breaks the 8-word hook rule", async () => {
     const runId = await runAt("awaiting_gate_a");
     await db.insert(drafts).values({ id: "d1", runId, angle: "a", content: {} });

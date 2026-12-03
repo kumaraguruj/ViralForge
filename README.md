@@ -60,10 +60,16 @@ stateDiagram-v2
 
 - **Channel identity guard.** Before every YouTube write, `YOUTUBE_LIST_CHANNELS {mine:true}` must return the channel's pinned ID, otherwise the write is refused. Uploads can't land on another channel, even when a Composio default account points elsewhere.
 - **Private first.** Every upload goes up as `private`. Going public uses `videos.update(part=status)` through `COMPOSIO_PROXY_EXECUTE`, which also sets `selfDeclaredMadeForKids: false` and `containsSyntheticMedia: true`. The typed Composio tools can't set these fields.
+- **No public video without the AI-content label.** If YouTube rejects that status update, the video stays private and the run is blocked. The run page then asks you to tick *Altered or synthetic content* in YouTube Studio and confirm before it publishes or schedules the video.
 - **Sources are inspiration only.** Only titles, descriptions and stats are read. No third-party media is downloaded. The description always ends with `Inspired by: <source>`.
 - **Unsafe topics are dropped before writing.** Banned categories go through a Tamil + English keyword filter and then an LLM check.
 - **Quota guard.** Since the API changed on 2026-11-12, `videos.insert` has its own bucket of 100 calls/day, separate from the 10,000-unit pool. Both are tracked per channel per Pacific-time day.
-- **Idempotent upload.** The upload key is `sha256(draftId:renderHash)`. Retries never upload twice, and voiceovers are cached so a retried run re-renders nothing.
+- **Idempotent upload.** The upload key is `sha256(draftId:renderHash)`, and the upload call itself is never auto-retried, because a timed-out upload may already exist on YouTube. Voiceovers are cached, so a retried run re-renders nothing.
+- **Runs don't get stranded.**
+  - A stale or invalid gate decision reopens the gate.
+  - Jobs wait out a run lock instead of dying. The lock is renewed while a job runs and expires about 2 minutes after a crash.
+  - **Resume** is offered for failed runs and for runs that have gone quiet for 15 minutes.
+  - A channel-account mismatch marks the run *blocked* and points you to the Channels page.
 
 ## Setup
 

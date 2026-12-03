@@ -18,6 +18,8 @@ export type RunToolDeps = {
   random?: () => number;
   log?: (entry: ToolCallLog) => Promise<void>;
   baseDelayMs?: number;
+  /** Retries for 429/5xx (default 4). Use 0 for non-idempotent writes such as uploads. */
+  maxRetries?: number;
 };
 
 export class ComposioToolError extends Error {
@@ -86,7 +88,7 @@ async function withRetries<T>(
       return parsed.data;
     }
     const retryable = isRetryable(result.status);
-    if (!retryable || attempt > MAX_RETRIES) {
+    if (!retryable || attempt > (deps.maxRetries ?? MAX_RETRIES)) {
       throw new ComposioToolError(label, result.status, retryable, result.message);
     }
     await sleep(random() * Math.min(MAX_DELAY_MS, base * 2 ** (attempt - 1)));

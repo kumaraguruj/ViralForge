@@ -31,6 +31,13 @@ export const VideoAsset = z.object({
 export type VideoAsset = z.infer<typeof VideoAsset>;
 export type RenderJobState = z.infer<typeof RenderJobState>;
 
+/** What still has to happen after the user confirms the AI-content label in YouTube Studio. */
+export const PendingPublic = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("publishNow") }),
+  z.object({ type: z.literal("schedule"), publishAtUtc: z.iso.datetime({ offset: true }) }),
+]);
+export type PendingPublic = z.infer<typeof PendingPublic>;
+
 export const UploadResult = z.object({
   videoId: z.string(),
   url: z.url(),
@@ -38,6 +45,9 @@ export const UploadResult = z.object({
   publishAt: z.string().nullable(),
   syntheticFlagSet: z.boolean(),
   thumbnailSet: z.boolean(),
+  /** Set when the label couldn't be applied through the API: the video stays private until the user confirms. */
+  pendingPublic: PendingPublic.nullable().optional(),
+  disclosureConfirmed: z.boolean().optional(),
 });
 export type UploadResult = z.infer<typeof UploadResult>;
 

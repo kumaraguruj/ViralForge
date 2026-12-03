@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemorySaver } from "@langchain/langgraph";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { drafts as draftsTable, draftVersions, renderJobs, runs } from "@viralforge/db";
+import { channels, drafts as draftsTable, draftVersions, renderJobs, runs } from "@viralforge/db";
 import { eq } from "drizzle-orm";
 import { __resetGuardCache, createFakePort, type FakeProxyHandler } from "../../composio";
 import { createFakeLlm } from "../../llm";
@@ -54,7 +54,6 @@ async function makeDeps(opts: { ttsSec?: () => number } = {}) {
     render,
     emit,
     now: () => new Date("2026-12-03T10:00:00Z"),
-    schedulePublicFlip: vi.fn(async () => {}),
     userId: "u1",
     dataDir,
     elevenLabsAccountId: "fake-eleven",
@@ -173,6 +172,33 @@ describe("pipeline graph", () => {
     await expect(resumeRun(graph, runId, { type: "approve", draftId: d.id })).rejects.toThrow(/voice id/i);
   });
 
+  it("re-opens gate A instead of failing when the decision names a draft that no longer exists", async () => {
+    const { deps, emit } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    await resumeRun(graph, runId, { type: "approve", draftId: "stale-draft-id" });
+    expect((await runSnapshot(graph, runId)).gate).toBe("A");
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("awaiting_gate_a");
+    expect((emit.mock.calls as unknown as [{ kind: string; message: string }][]).some(([e]) => e.kind === "error" && /choose again/i.test(e.message))).toBe(true);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    expect((await runSnapshot(graph, runId)).gate).toBe("B");
+  });
+
+  it("gate B accepts a schedule that became < 15 min away while queued, but re-opens for one already in the past", async () => {
+    const { deps } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    await resumeRun(graph, runId, { type: "schedule", publishAtUtc: "2026-12-03T09:00:00.000Z", meta }); // before deps.now()
+    expect((await runSnapshot(graph, runId)).gate).toBe("B");
+    await resumeRun(graph, runId, { type: "schedule", publishAtUtc: "2026-12-03T10:10:00.000Z", meta }); // 10 min after deps.now()
+    expect((await runSnapshot(graph, runId)).values.uploadResult).toMatchObject({ publishAt: "2026-12-03T10:10:00.000Z" });
+  });
+
   it("reject ends the run with status rejected", async () => {
     const { deps } = await makeDeps();
     const graph = buildGraph(deps, new MemorySaver());
@@ -195,6 +221,33 @@ describe("pipeline graph", () => {
     expect(snap.gate).toBeNull();
     expect(snap.values.uploadResult).toMatchObject({ privacyStatus: "private", syntheticFlagSet: true });
     expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("done");
+  });
+
+  it("blocks the run (video kept private) when the AI-content label can't be set", async () => {
+    const { deps } = await makeDeps();
+    const base = deps.composio;
+    deps.composio = { ...base, proxy: async (req, ctx) => (req.method === "PUT" ? { ok: false, status: 400, message: "unknown field" } : base.proxy(req, ctx)) };
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    await resumeRun(graph, runId, { type: "publishNow", meta });
+    const [run] = await db.select().from(runs).where(eq(runs.id, runId));
+    expect(run).toMatchObject({ status: "blocked", error: expect.stringMatching(/Altered or synthetic content/) });
+    expect((await runSnapshot(graph, runId)).values.uploadResult).toMatchObject({ privacyStatus: "private", pendingPublic: { type: "publishNow" } });
+  });
+
+  it("marks the run blocked, not failed, when the channel account doesn't match", async () => {
+    const { deps } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await db.update(channels).set({ youtubeChannelId: "UCsomeoneElse" }).where(eq(channels.id, channel.id));
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    await expect(resumeRun(graph, runId, { type: "private", meta })).rejects.toThrow(/Refusing to write/);
+    expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("blocked");
   });
 
   it("sendBack from gate B returns to gate A with the feedback recorded", async () => {

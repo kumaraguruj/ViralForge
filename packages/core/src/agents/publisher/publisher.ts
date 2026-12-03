@@ -21,8 +21,6 @@ export type PublisherDeps = {
   blob: BlobStore;
   userId: string;
   now: () => Date;
-  /** Fallback when YouTube's publishAt can't be set: flip to public at the time via a delayed job. */
-  schedulePublicFlip: (videoId: string, publishAtUtc: string, channelId: string) => Promise<void>;
   toolDeps?: RunToolDeps;
   quotaLimits?: { units: number; uploads: number };
 };
@@ -98,28 +96,26 @@ export async function publish(deps: PublisherDeps, input: PublishInput): Promise
       decision.type === "publishNow" ? { privacyStatus: "public" } : decision.type === "schedule" ? { privacyStatus: "private", publishAt: decision.publishAtUtc } : { privacyStatus: "private" };
     units += QUOTA_COSTS["videos.update"];
     const syntheticFlagSet = await setVideoStatus(deps.composio, ctx, videoId, desired, deps.toolDeps);
-    if (!syntheticFlagSet && decision.type === "publishNow") {
-      units += QUOTA_COSTS["videos.update"];
-      await runTool(deps.composio, SLUGS.ytUpdateVideo, { video_id: videoId, privacy_status: "public" }, ctx, z.unknown(), deps.toolDeps);
-    }
-    if (!syntheticFlagSet && decision.type === "schedule") {
-      await deps.schedulePublicFlip(videoId, decision.publishAtUtc, channel.id);
-    }
+    // Without the AI-content label nothing goes public: the video stays private until the user confirms
+    // they ticked "Altered or synthetic content" in YouTube Studio (see completeDisclosure).
+    const pendingPublic: UploadResult["pendingPublic"] =
+      syntheticFlagSet || decision.type === "private" ? null : decision.type === "publishNow" ? { type: "publishNow" } : { type: "schedule", publishAtUtc: decision.publishAtUtc };
 
     units += QUOTA_COSTS["thumbnails.set"];
     const thumbnailSet = await setThumbnail(deps, ctx, videoId, input);
 
     units += QUOTA_COSTS["videos.list"];
     const details = await runTool(deps.composio, SLUGS.ytVideoDetails, { id: [videoId], parts: ["status", "snippet"] }, ctx, VideoDetails, deps.toolDeps);
-    const privacyStatus = details.items[0]?.status?.privacyStatus ?? desired.privacyStatus;
+    const privacyStatus = details.items[0]?.status?.privacyStatus ?? (syntheticFlagSet ? desired.privacyStatus : "private");
 
     const result: UploadResult = {
       videoId,
       url: `https://www.youtube.com/shorts/${videoId}`,
       privacyStatus,
-      publishAt: decision.type === "schedule" ? decision.publishAtUtc : null,
+      publishAt: decision.type === "schedule" && syntheticFlagSet ? decision.publishAtUtc : null,
       syntheticFlagSet,
       thumbnailSet,
+      pendingPublic,
     };
     await deps.db
       .update(uploads)
@@ -146,7 +142,8 @@ async function uploadPrivate(deps: PublisherDeps, ctx: ToolCtx, input: PublishIn
   for (let attempt = 1; ; attempt++) {
     const videoFile = await deps.composio.stageFile(input.videoPath, SLUGS.ytUpload, "youtube");
     try {
-      const res = await runTool(deps.composio, SLUGS.ytUpload, { ...args, videoFile }, ctx, AnyId, deps.toolDeps);
+      // Never auto-retried: a timed-out upload may already exist on YouTube.
+      const res = await runTool(deps.composio, SLUGS.ytUpload, { ...args, videoFile }, ctx, AnyId, { ...deps.toolDeps, maxRetries: 0 });
       return idOf(res);
     } catch (err) {
       // A staged file reference expires; re-stage once on 404, then give up.

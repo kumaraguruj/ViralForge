@@ -61,6 +61,12 @@ describe("runTool", () => {
     expect(log.mock.calls[0]?.[0].argsHash).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it("never retries a non-idempotent write when maxRetries is 0", async () => {
+    const port = fakePort({ execute: vi.fn(async () => ({ ok: false as const, status: 503, message: "timeout" })) });
+    await expect(runTool(port, "UPLOAD", {}, ctx, z.any(), { sleep: noop, maxRetries: 0 })).rejects.toMatchObject({ status: 503 });
+    expect(port.execute).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses an empty connectedAccountId", async () => {
     const port = fakePort();
     await expect(runTool(port, "X", {}, { userId: "u", connectedAccountId: "" }, z.any())).rejects.toThrow(/connectedAccountId/);

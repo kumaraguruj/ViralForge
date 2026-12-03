@@ -10,7 +10,7 @@ import { publish } from "../agents/publisher";
 import { runScout } from "../agents/scout";
 import type { ComposioPort, RunToolDeps } from "../composio";
 import type { LlmPort } from "../llm";
-import { ContentDraft, GateADecision, parseGateBDecision, PickDecision, type Beat, type RewriteEntry, type RunStatus } from "../schemas";
+import { ContentDraft, GateADecision, GateBDecision, PickDecision, type Beat, type RewriteEntry, type RunStatus } from "../schemas";
 import type { WordTiming } from "../text";
 import type { Emit } from "./events";
 import type { PipelineUpdate, PipelineValues } from "./state";
@@ -37,7 +37,6 @@ export type GraphDeps = {
   };
   emit: Emit;
   now: () => Date;
-  schedulePublicFlip: (videoId: string, publishAtUtc: string, channelId: string) => Promise<void>;
   userId: string;
   dataDir: string;
   elevenLabsAccountId: string;
@@ -61,6 +60,20 @@ async function setStatus(deps: GraphDeps, runId: string, status: RunStatus, extr
 async function openGate(deps: GraphDeps, runId: string, status: "awaiting_pick" | "awaiting_gate_a" | "awaiting_gate_b", node: string, message: string): Promise<void> {
   await setStatus(deps, runId, status);
   await deps.emit({ runId, node, kind: "gate", message });
+}
+
+/** A decision that can't be applied re-opens its gate (one error event) instead of failing the run. */
+class StaleDecision extends Error {}
+
+async function reopenGate(
+  deps: GraphDeps,
+  runId: string,
+  status: "awaiting_pick" | "awaiting_gate_a" | "awaiting_gate_b",
+  node: string,
+  reason: string,
+): Promise<void> {
+  await setStatus(deps, runId, status);
+  await deps.emit({ runId, node, kind: "error", message: `${reason} Choose again.` });
 }
 
 async function loadChannel(db: Db, id: string): Promise<ChannelRow> {
@@ -115,10 +128,13 @@ export function makeNodes(deps: GraphDeps) {
 
     async pick(s: PipelineValues): Promise<PipelineUpdate> {
       if (s.selectedCandidateId) return {};
-      const decision = PickDecision.parse(interrupt({ gate: "pick" }));
-      if (!s.candidates.some((c) => c.id === decision.candidateId)) throw new Error(`unknown candidate ${decision.candidateId}`);
-      await setStatus(deps, s.runId, "drafting", { selectedCandidateId: decision.candidateId });
-      return { selectedCandidateId: decision.candidateId };
+      const parsed = PickDecision.safeParse(interrupt({ gate: "pick" }));
+      if (!parsed.success || !s.candidates.some((c) => c.id === parsed.data.candidateId)) {
+        await reopenGate(deps, s.runId, "awaiting_pick", "pick", "That topic isn't part of this run.");
+        return { route: "pick" };
+      }
+      await setStatus(deps, s.runId, "drafting", { selectedCandidateId: parsed.data.candidateId });
+      return { selectedCandidateId: parsed.data.candidateId, route: "creator" };
     },
 
     async creator(s: PipelineValues): Promise<PipelineUpdate> {
@@ -146,16 +162,36 @@ export function makeNodes(deps: GraphDeps) {
     },
 
     async gateA(s: PipelineValues): Promise<PipelineUpdate> {
-      const decision = GateADecision.parse(interrupt({ gate: "A" }));
       const now = deps.now();
+      let decision: GateADecision;
+      let edited: ContentDraft | null = null;
+      try {
+        const parsed = GateADecision.safeParse(interrupt({ gate: "A" }));
+        if (!parsed.success) throw new StaleDecision("That decision was malformed.");
+        decision = parsed.data;
+        if (decision.type === "approve" || decision.type === "rewrite") {
+          const draftId = decision.draftId;
+          const target = s.drafts.find((d) => d.id === draftId);
+          if (!target) throw new StaleDecision("That draft was replaced (the page was out of date).");
+          if (decision.type === "approve") {
+            const merged = ContentDraft.safeParse({ ...target, ...decision.edits });
+            if (!merged.success) throw new StaleDecision(`Those edits aren't valid: ${merged.error.issues[0]?.message ?? "invalid"}.`);
+            edited = decision.edits && Object.keys(decision.edits).length > 0 ? merged.data : target;
+          }
+        }
+      } catch (err) {
+        if (!(err instanceof StaleDecision)) throw err;
+        await reopenGate(deps, s.runId, "awaiting_gate_a", "gateA", err.message);
+        return { route: "gateA" };
+      }
       switch (decision.type) {
         case "approve": {
-          const target = s.drafts.find((d) => d.id === decision.draftId);
-          if (!target) throw new Error(`draft ${decision.draftId} not found`);
-          const edited = decision.edits && Object.keys(decision.edits).length > 0 ? ContentDraft.parse({ ...target, ...decision.edits }) : target;
-          if (edited !== target) await saveDraftVersion(deps.db, s.runId, edited, "edit", null);
-          await setStatus(deps, s.runId, "producing", { approvedDraftId: edited.id });
-          return { approvedDraftId: edited.id, drafts: s.drafts.map((d) => (d.id === edited.id ? edited : d)), route: "producer" };
+          const draftId = decision.draftId;
+          const target = s.drafts.find((d) => d.id === draftId)!;
+          const final = edited ?? target;
+          if (final !== target) await saveDraftVersion(deps.db, s.runId, final, "edit", null);
+          await setStatus(deps, s.runId, "producing", { approvedDraftId: final.id });
+          return { approvedDraftId: final.id, drafts: s.drafts.map((d) => (d.id === final.id ? final : d)), route: "producer" };
         }
         case "rewrite":
           return {
@@ -267,7 +303,15 @@ export function makeNodes(deps: GraphDeps) {
     },
 
     async gateB(s: PipelineValues): Promise<PipelineUpdate> {
-      const decision = parseGateBDecision(interrupt({ gate: "B" }), deps.now());
+      // The web enforced the 15-minute lead when the user clicked; here only "not already past" is re-checked,
+      // so time spent waiting in the queue can't strand a valid decision.
+      const parsed = GateBDecision.safeParse(interrupt({ gate: "B" }));
+      const past = parsed.success && parsed.data.type === "schedule" && Date.parse(parsed.data.publishAtUtc) <= deps.now().getTime();
+      if (!parsed.success || past) {
+        await reopenGate(deps, s.runId, "awaiting_gate_b", "gateB", past ? "That schedule time has already passed." : "That decision was malformed.");
+        return { route: "gateB" };
+      }
+      const decision = parsed.data;
       if (decision.type === "sendBack") {
         return {
           rewriteTarget: s.approvedDraftId,
@@ -292,7 +336,6 @@ export function makeNodes(deps: GraphDeps) {
           blob: deps.blob,
           userId: deps.userId,
           now: deps.now,
-          schedulePublicFlip: deps.schedulePublicFlip,
           ...(deps.toolDeps ? { toolDeps: deps.toolDeps } : {}),
         },
         {
@@ -305,6 +348,12 @@ export function makeNodes(deps: GraphDeps) {
           decision: s.publishDecision,
         },
       );
+      if (uploadResult.pendingPublic) {
+        const message = `Uploaded as private. YouTube didn't accept the AI-content label through the API: tick "Altered or synthetic content" in YouTube Studio, then confirm here to finish.`;
+        await setStatus(deps, s.runId, "blocked", { error: message });
+        await deps.emit({ runId: s.runId, node: "publisher", kind: "gate", message });
+        return { uploadResult, status: "blocked" };
+      }
       await setStatus(deps, s.runId, "done");
       await deps.emit({ runId: s.runId, node: "publisher", kind: "end", message: `Uploaded ${uploadResult.privacyStatus}: ${uploadResult.url}` });
       return { uploadResult, status: "done" };

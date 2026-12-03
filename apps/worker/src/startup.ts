@@ -12,7 +12,6 @@ import {
   verifySlugs,
   type GraphDeps,
 } from "@viralforge/core";
-import { enqueuePublishFlip } from "@viralforge/core/queues";
 import { createDb } from "@viralforge/db";
 import { computeRenderHash, renderShort, renderThumbnail } from "@viralforge/video";
 import { makeEmit, makeToolLog } from "./emit";
@@ -26,7 +25,6 @@ export async function createWorkerDeps(env: WorkerEnv) {
   await mkdir(env.DATA_DIR, { recursive: true });
 
   const blob = env.S3_BUCKET ? createS3BlobStore(process.env) : createFsBlobStore(join(env.DATA_DIR, "blobs"), `${env.APP_URL}/api/media/blobs`);
-  const target = { redisUrl: env.REDIS_URL };
 
   const deps: GraphDeps = {
     db,
@@ -36,7 +34,6 @@ export async function createWorkerDeps(env: WorkerEnv) {
     render: { hash: computeRenderHash, short: renderShort, thumbnail: renderThumbnail },
     emit: makeEmit(db),
     now: () => new Date(),
-    schedulePublicFlip: (videoId, publishAtUtc, channelId) => enqueuePublishFlip({ videoId, channelId }, new Date(publishAtUtc), target),
     userId: env.COMPOSIO_USER_ID,
     dataDir: env.DATA_DIR,
     elevenLabsAccountId: env.ELEVENLABS_CONNECTED_ACCOUNT_ID ?? "fake-eleven",
