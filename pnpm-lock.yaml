@@ -36,6 +36,9 @@ importers:
       '@composio/core':
         specifier: ^0.33.0
         version: 0.33.0(zod@4.6.7)
+      '@viralforge/db':
+        specifier: workspace:*
+        version: link:../db
       pino:
         specifier: ^10.4.0
         version: 10.4.0
