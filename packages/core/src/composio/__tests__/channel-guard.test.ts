@@ -48,3 +48,11 @@ describe("assertChannelIdentity", () => {
     await expect(assertChannelIdentity(port, ctx, "UCgoviral")).rejects.toBeInstanceOf(ChannelMismatchError);
   });
 });
+
+describe("readChannelIdentity", () => {
+  it("returns the account's own channel without an expectation", async () => {
+    const { readChannelIdentity } = await import("../channel-guard");
+    const port = channelPort("UCgoviral", "GoViralAI");
+    await expect(readChannelIdentity(port, ctx)).resolves.toEqual({ channelId: "UCgoviral", title: "GoViralAI", handle: "@x" });
+  });
+});

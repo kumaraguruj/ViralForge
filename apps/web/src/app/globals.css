@@ -1,0 +1,75 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/noto-sans-tamil/400.css";
+@import "@fontsource/noto-sans-tamil/700.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", "Noto Sans Tamil", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-violet: #8b5cf6;
+  --color-pink: #ec4899;
+  --spacing: 0.25rem;
+}
+
+/* Deep-slate mission control by default; .light swaps the surface tokens. */
+:root {
+  --bg: #f4f6fb;
+  --bg-glow: rgba(139, 92, 246, 0.08);
+  --surface: rgba(255, 255, 255, 0.72);
+  --surface-strong: #ffffff;
+  --line: rgba(15, 23, 42, 0.1);
+  --ink: #0f172a;
+  --ink-soft: #475569;
+  --ink-faint: #94a3b8;
+}
+.dark {
+  --bg: #070b16;
+  --bg-glow: rgba(139, 92, 246, 0.16);
+  --surface: rgba(148, 163, 184, 0.06);
+  --surface-strong: rgba(15, 23, 42, 0.9);
+  --line: rgba(148, 163, 184, 0.14);
+  --ink: #e2e8f0;
+  --ink-soft: #94a3b8;
+  --ink-faint: #64748b;
+}
+
+html,
+body {
+  background:
+    radial-gradient(1200px 600px at 80% -10%, var(--bg-glow), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(236, 72, 153, 0.07), transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  min-height: 100%;
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.accent-gradient {
+  background-image: linear-gradient(90deg, var(--color-violet), var(--color-pink));
+}
+.accent-text {
+  background-image: linear-gradient(90deg, var(--color-violet), var(--color-pink));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
