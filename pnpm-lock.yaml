@@ -45,6 +45,9 @@ importers:
       '@viralforge/db':
         specifier: workspace:*
         version: link:../db
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
       pino:
         specifier: ^10.4.0
         version: 10.4.0
@@ -3082,7 +3085,7 @@ snapshots:
       react-refresh: 0.18.0
       remotion: 4.0.548(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       style-loader: 4.0.0(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34))
-      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
     transitivePeerDependencies:
       - '@minify-html/node'
       - '@module-federation/runtime-tools'
@@ -3722,7 +3725,7 @@ snapshots:
       semver: 7.8.6
     optionalDependencies:
       '@rspack/core': 2.3.0
-      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
 
   csstype@3.2.4: {}
 
@@ -4252,14 +4255,14 @@ snapshots:
 
   scheduler@0.28.0: {}
 
-  schema-utils@4.8.5(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34)):
+  schema-utils@4.8.5(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34)):
     dependencies:
       '@types/json-schema': 7.0.15
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       ajv-keywords: 5.1.0(ajv@8.20.0)
     optionalDependencies:
-      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
 
   semver@7.5.3:
     dependencies:
@@ -4304,7 +4307,7 @@ snapshots:
 
   style-loader@4.0.0(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34)):
     dependencies:
-      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
 
   supports-color@8.1.1:
     dependencies:
@@ -4312,15 +4315,15 @@ snapshots:
 
   tapable@2.3.4: {}
 
-  terser-webpack-plugin@5.6.1(esbuild@0.28.2)(postcss@8.5.34)(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34)):
+  terser-webpack-plugin@5.6.1(esbuild@0.28.1)(postcss@8.5.34)(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34)):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
-      schema-utils: 4.8.5(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34))
+      schema-utils: 4.8.5(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34))
       terser: 5.51.4
-      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
     optionalDependencies:
-      esbuild: 0.28.2
+      esbuild: 0.28.1
       postcss: 8.5.34
 
   terser@5.51.4:
@@ -4425,7 +4428,7 @@ snapshots:
 
   webpack-sources@3.7.1: {}
 
-  webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34):
+  webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34):
     dependencies:
       '@types/eslint-scope': 3.7.7
       '@types/estree': 1.0.11
@@ -4447,9 +4450,9 @@ snapshots:
       loader-runner: 4.3.2
       mime-types: 2.1.35
       neo-async: 2.6.2
-      schema-utils: 4.8.5(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34))
+      schema-utils: 4.8.5(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34))
       tapable: 2.3.4
-      terser-webpack-plugin: 5.6.1(esbuild@0.28.2)(postcss@8.5.34)(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34))
+      terser-webpack-plugin: 5.6.1(esbuild@0.28.1)(postcss@8.5.34)(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34))
       watchpack: 2.6.4
       webpack-sources: 3.7.1
     transitivePeerDependencies:

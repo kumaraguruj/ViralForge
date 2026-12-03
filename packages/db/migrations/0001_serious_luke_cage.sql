@@ -1,0 +1,1 @@
+ALTER TABLE "quota_usage" ADD COLUMN "uploads_used" integer DEFAULT 0 NOT NULL;

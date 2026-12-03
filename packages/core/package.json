@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "pretest": "pnpm --filter @viralforge/db run pretest"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
@@ -17,6 +18,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@composio/core": "^0.33.0",
     "@viralforge/db": "workspace:*",
+    "drizzle-orm": "^0.45.4",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   }

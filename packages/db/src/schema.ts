@@ -223,6 +223,8 @@ export const quotaUsage = pgTable(
       .references(() => channels.id, { onDelete: "cascade" }),
     quotaDay: date("quota_day").notNull(),
     unitsUsed: integer("units_used").notNull().default(0),
+    /** videos.insert has its own daily bucket (100 calls/day by default, as of 2026-11). */
+    uploadsUsed: integer("uploads_used").notNull().default(0),
     ...timestamps,
   },
   (t) => [uniqueIndex("quota_usage_channel_day_uq").on(t.channelId, t.quotaDay)],
