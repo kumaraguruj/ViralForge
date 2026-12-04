@@ -1,0 +1,164 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/noto-sans-tamil/400.css";
+@import "@fontsource/noto-sans-tamil/700.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", "Noto Sans Tamil", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --spacing: 0.25rem;
+}
+
+/* Saffron night: marigold on deep indigo. Tokens switch with the mode; utilities read them. */
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-fg: var(--brand-fg);
+  --color-turn: var(--turn);
+}
+
+/* Deep-slate mission control by default; .light swaps the surface tokens. */
+:root {
+  --bg: #f4f5fa;
+  --bg-glow: rgba(245, 158, 11, 0.1);
+  --bg-glow-2: rgba(79, 70, 229, 0.06);
+  --surface: rgba(255, 255, 255, 0.75);
+  --surface-strong: #ffffff;
+  --line: rgba(15, 23, 42, 0.1);
+  --ink: #111827;
+  --ink-soft: #4b5568;
+  --ink-faint: #8a93a6;
+  --brand: #f59e0b;
+  --brand-2: #fb923c;
+  --brand-ink: #1f1300;
+  --brand-fg: #b45309;
+  --turn: #a16207;
+  --ag-director: #111827;
+  --ag-scout: #0d9488;
+  --ag-writer: #b45309;
+  --ag-critic: #4f46e5;
+  --ag-voice: #e11d48;
+  --ag-render: #9333ea;
+  --ag-publisher: #2563eb;
+  --ag-you: #a16207;
+}
+.dark {
+  --bg: #0b1020;
+  --bg-glow: rgba(245, 158, 11, 0.13);
+  --bg-glow-2: rgba(99, 102, 241, 0.12);
+  --surface: rgba(165, 180, 252, 0.05);
+  --surface-strong: #151b30;
+  --line: rgba(165, 180, 252, 0.13);
+  --ink: #f1f2f8;
+  --ink-soft: #9aa3bf;
+  --ink-faint: #69708a;
+  --brand: #f59e0b;
+  --brand-2: #fbbf24;
+  --brand-ink: #1f1300;
+  --brand-fg: #fbbf24;
+  --turn: #fde68a;
+  --ag-director: #f1f2f8;
+  --ag-scout: #2dd4bf;
+  --ag-writer: #f59e0b;
+  --ag-critic: #a5b4fc;
+  --ag-voice: #fb7185;
+  --ag-render: #c084fc;
+  --ag-publisher: #60a5fa;
+  --ag-you: #fde68a;
+}
+
+html,
+body {
+  background:
+    radial-gradient(1200px 600px at 80% -10%, var(--bg-glow), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, var(--bg-glow-2), transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  min-height: 100%;
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.accent-gradient {
+  background-image: linear-gradient(90deg, var(--brand), var(--brand-2));
+  color: var(--brand-ink);
+}
+.accent-text {
+  background-image: linear-gradient(90deg, var(--brand), var(--brand-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Agent console motion ─────────────────────────────────────────── */
+@keyframes vf-spin { to { transform: rotate(360deg); } }
+@keyframes vf-flow-x { from { background-position: 0 0; } to { background-position: 28px 0; } }
+@keyframes vf-flow-y { from { background-position: 0 0; } to { background-position: 0 28px; } }
+@keyframes vf-ring { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.55); opacity: 0; } }
+@keyframes vf-caret { 50% { opacity: 0; } }
+@keyframes vf-sweep { to { transform: rotate(360deg); } }
+@keyframes vf-shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+
+.vf-spin-ring {
+  background: conic-gradient(from 0deg, transparent 0 55%, var(--agent) 75%, transparent 100%);
+  animation: vf-spin 1.6s linear infinite;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+}
+.vf-pulse::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--agent, var(--turn));
+  animation: vf-ring 1.6s ease-out infinite;
+}
+.vf-flow-x {
+  background-image: linear-gradient(90deg, var(--from) 0 40%, transparent 40% 100%);
+  background-size: 14px 2px;
+  animation: vf-flow-x 0.9s linear infinite;
+}
+.vf-flow-y {
+  background-image: linear-gradient(180deg, var(--from) 0 40%, transparent 40% 100%);
+  background-size: 2px 14px;
+  animation: vf-flow-y 0.9s linear infinite;
+}
+.vf-caret::after {
+  content: "▍";
+  margin-left: 1px;
+  animation: vf-caret 1s steps(1) infinite;
+  color: var(--agent, currentColor);
+}
+.vf-skeleton {
+  background: linear-gradient(90deg, var(--surface) 25%, rgba(148, 163, 184, 0.16) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: vf-shimmer 1.4s ease-in-out infinite;
+  border-radius: 0.5rem;
+}
+
+/* A brief travelling out along the Director's spoke to the agent it is working with. */
+@keyframes vf-spoke { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+.vf-spoke {
+  stroke-dasharray: 6 3;
+  animation: vf-spoke 0.8s linear infinite;
+}

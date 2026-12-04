@@ -1,0 +1,10 @@
+{
+  "YOUTUBE_LIST_MOST_POPULAR_VIDEOS": [],
+  "YOUTUBE_GET_VIDEO_DETAILS_BATCH": ["id"],
+  "YOUTUBE_LIST_VIDEO_CATEGORIES": [],
+  "YOUTUBE_LIST_CHANNELS": [],
+  "YOUTUBE_MULTIPART_UPLOAD_VIDEO": ["title", "description", "categoryId", "privacyStatus", "videoFile"],
+  "YOUTUBE_UPDATE_VIDEO": ["video_id"],
+  "YOUTUBE_UPDATE_THUMBNAIL": ["videoId", "thumbnailUrl"],
+  "ELEVENLABS_TEXT_TO_SPEECH": ["voice_id", "text"]
+}
