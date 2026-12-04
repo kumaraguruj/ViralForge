@@ -13,7 +13,7 @@ export function NavLink({ href, icon, label, badge, compact }: { href: string; i
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
+ "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
         compact && "flex-col gap-1 px-1 py-2 text-[11px]",
         active ? "bg-[var(--surface)] text-[var(--ink)]" : "text-[var(--ink-soft)] hover:text-[var(--ink)]",
       )}
@@ -21,7 +21,7 @@ export function NavLink({ href, icon, label, badge, compact }: { href: string; i
       {icon}
       <span>{label}</span>
       {badge > 0 && (
-        <span className={cn("accent-gradient rounded-full px-1.5 text-[11px] font-semibold text-white", compact ? "absolute right-3 top-1" : "ml-auto")} aria-label={`${badge} waiting`}>
+        <span className={cn("accent-gradient rounded-full px-1.5 text-[11px] font-semibold text-brand-ink", compact ? "absolute right-3 top-1" : "ml-auto")} aria-label={`${badge} waiting`}>
           {badge}
         </span>
       )}

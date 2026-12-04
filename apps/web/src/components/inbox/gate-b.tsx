@@ -7,7 +7,7 @@ import { Button } from "../ui/button";
 import { ConfirmDialog, TextDialog } from "./rewrite-dialog";
 import { useResume } from "./use-resume";
 
-const field = "w-full rounded-lg border border-[var(--line)] bg-transparent px-3 py-2 text-sm outline-none focus:border-violet-400";
+const field = "w-full rounded-lg border border-[var(--line)] bg-transparent px-3 py-2 text-sm outline-none focus:border-brand";
 
 /** datetime-local value read as India time → ISO UTC. */
 export const istToUtcIso = (local: string) => new Date(`${local}:00+05:30`).toISOString();

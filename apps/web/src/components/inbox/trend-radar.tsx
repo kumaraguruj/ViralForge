@@ -26,12 +26,12 @@ export function TrendRadar({ runId, candidates, canPick }: { runId: string; cand
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="absolute inset-0" aria-hidden>
           <defs>
             <radialGradient id="vf-radar-bg">
-              <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.14" />
-              <stop offset="100%" stopColor="#22d3ee" stopOpacity="0" />
+              <stop offset="0%" style={{ stopColor: "var(--ag-scout)" }} stopOpacity="0.14" />
+              <stop offset="100%" style={{ stopColor: "var(--ag-scout)" }} stopOpacity="0" />
             </radialGradient>
             <linearGradient id="vf-sweep" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#22d3ee" stopOpacity="0" />
-              <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.35" />
+              <stop offset="0%" style={{ stopColor: "var(--ag-scout)" }} stopOpacity="0" />
+              <stop offset="100%" style={{ stopColor: "var(--ag-scout)" }} stopOpacity="0.35" />
             </linearGradient>
           </defs>
           <circle cx={R} cy={R} r={R - 1} fill="url(#vf-radar-bg)" stroke="var(--line)" />
@@ -68,8 +68,8 @@ export function TrendRadar({ runId, candidates, canPick }: { runId: string; cand
                 top: p.y + 10,
                 width: size,
                 height: size,
-                background: i === 0 ? "linear-gradient(135deg,#8b5cf6,#ec4899)" : "#22d3ee",
-                boxShadow: isHover || i === 0 ? "0 0 16px rgba(236,72,153,0.7)" : "0 0 10px rgba(34,211,238,0.45)",
+                background: i === 0 ? "linear-gradient(135deg,var(--brand),var(--brand-2))" : "var(--ag-scout)",
+                boxShadow: i === 0 ? "0 0 16px color-mix(in oklab, var(--brand) 70%, transparent)" : isHover ? "0 0 14px color-mix(in oklab, var(--ag-scout) 70%, transparent)" : "0 0 8px color-mix(in oklab, var(--ag-scout) 45%, transparent)",
               }}
             />
           );

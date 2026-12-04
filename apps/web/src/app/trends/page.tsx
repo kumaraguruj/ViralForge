@@ -21,7 +21,7 @@ export default async function Trends() {
           <>
             {view.run.status !== "awaiting_pick" && (
               <p className="mb-2 text-sm text-[var(--ink-soft)]">
-                This run already has a topic. <Link href={`/inbox/${view.run.id}`} className="text-violet-600 hover:underline dark:text-violet-300">Open the run</Link>
+                This run already has a topic. <Link href={`/inbox/${view.run.id}`} className="text-brand-fg hover:underline ">Open the run</Link>
               </p>
             )}
             {view.candidates.length > 0 && (

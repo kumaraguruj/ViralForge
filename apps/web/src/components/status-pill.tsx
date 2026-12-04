@@ -13,15 +13,15 @@ export function StatusPill({ status }: { status: RunStatus }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-        yours && "border-pink-500/40 bg-pink-500/10 text-pink-600 dark:text-pink-300",
-        busy && "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-200",
+ "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        yours && "border-turn/40 bg-turn/10 text-turn",
+        busy && "border-brand/40 bg-brand/10 text-brand-fg",
         status === "done" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300",
         (status === "failed" || status === "blocked") && "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300",
         status === "rejected" && "border-[var(--line)] text-[var(--ink-soft)]",
       )}
     >
-      {(yours || busy) && <span className={cn("size-1.5 rounded-full", yours ? "animate-pulse bg-pink-500" : "animate-pulse bg-violet-500")} />}
+      {(yours || busy) && <span className={cn("size-1.5 rounded-full", yours ? "animate-pulse bg-turn" : "animate-pulse bg-brand")} />}
       {LABEL[status]}
     </span>
   );

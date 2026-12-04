@@ -84,7 +84,7 @@ function Group({ g, liveIds }: { g: StreamGroup; liveIds: Set<string> }) {
             const d = e.detail ?? {};
             const pct = typeof d.progress === "number" ? d.progress : typeof d.done === "number" && typeof d.total === "number" && d.total ? d.done / d.total : null;
             return (
-              <li key={e.id ?? i} className={cn("text-sm leading-snug [overflow-wrap:anywhere]", i === 0 ? "text-[var(--ink)]" : "text-[var(--ink-soft)]", e.kind === "error" && "text-rose-500", e.kind === "gate" && "font-medium text-pink-600 dark:text-pink-300")}>
+              <li key={e.id ?? i} className={cn("text-sm leading-snug [overflow-wrap:anywhere]", i === 0 ? "text-[var(--ink)]" : "text-[var(--ink-soft)]", e.kind === "error" && "text-rose-500", e.kind === "gate" && "font-medium text-turn")}>
                 <Typed text={e.message} live={i === 0 && !!e.id && liveIds.has(e.id)} />
                 {i === 0 && pct !== null && pct < 1 && (
                   <span className="mt-1 block h-1 w-40 overflow-hidden rounded-full bg-[var(--line)]">

@@ -7,7 +7,7 @@ import { Button } from "./ui/button";
 import { useToast } from "./toaster";
 
 const TONES = ["sarcastic", "deadpan", "roast", "observational", "desi-relatable", "mock-documentary"];
-const input = "h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm outline-none focus:border-violet-400";
+const input = "h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm outline-none focus:border-brand";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -58,15 +58,15 @@ export function ChannelForm({ channel }: { channel: FormChannel }) {
         <legend className="text-sm font-medium">Tone presets</legend>
         <div className="flex flex-wrap gap-2">
           {TONES.map((t) => (
-            <label key={t} className="flex cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1 text-sm has-[:checked]:border-violet-400 has-[:checked]:bg-violet-500/10">
-              <input type="checkbox" name="tonePresets" value={t} defaultChecked={channel.tonePresets.includes(t)} className="accent-violet-500" />
+            <label key={t} className="flex cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10">
+              <input type="checkbox" name="tonePresets" value={t} defaultChecked={channel.tonePresets.includes(t)} className="accent-brand" />
               {t}
             </label>
           ))}
         </div>
       </fieldset>
       <label className="flex items-center gap-3 text-sm">
-        <input type="checkbox" name="allowTanglish" defaultChecked={channel.allowTanglish} className="size-4 accent-violet-500" />
+        <input type="checkbox" name="allowTanglish" defaultChecked={channel.allowTanglish} className="size-4 accent-brand" />
         Allow Tanglish in scripts
       </label>
       <p className="text-sm text-[var(--ink-faint)] md:col-span-2">Autopilot is off for this slice: every script and every video waits for you.</p>

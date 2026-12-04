@@ -65,7 +65,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
         <Card className="space-y-2">
           <h2 className="font-semibold">Uploaded</h2>
           <p className="text-sm">
-            <a href={view.upload.url} target="_blank" rel="noreferrer" className="text-violet-600 hover:underline dark:text-violet-300">{view.upload.url}</a>{" "}
+            <a href={view.upload.url} target="_blank" rel="noreferrer" className="text-brand-fg hover:underline ">{view.upload.url}</a>{" "}
             <span className="text-[var(--ink-soft)]">({view.upload.privacyStatus}{view.upload.publishAt ? `, goes public ${new Date(view.upload.publishAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""})</span>
           </p>
           <p data-testid="upload-video-id" className="font-mono text-xs text-[var(--ink-faint)]">{view.upload.videoId}</p>
@@ -86,7 +86,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
         <Card className="space-y-2">
           <p role="alert" className="text-sm text-rose-500">Blocked: {run.error}</p>
           <p className="text-sm text-[var(--ink-soft)]">
-            Fix the publishing account on the <Link href={view.channel ? `/channels/${view.channel.id}` : "/channels"} className="text-violet-600 hover:underline dark:text-violet-300">Channels page</Link>, verify it, then start a new run.
+            Fix the publishing account on the <Link href={view.channel ? `/channels/${view.channel.id}` : "/channels"} className="text-brand-fg hover:underline ">Channels page</Link>, verify it, then start a new run.
           </p>
         </Card>
       )}

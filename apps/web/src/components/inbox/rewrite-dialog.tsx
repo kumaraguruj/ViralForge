@@ -35,7 +35,7 @@ export function TextDialog({
             onChange={(e) => setText(e.target.value)}
             placeholder={placeholder}
             rows={4}
-            className="mt-4 w-full rounded-lg border border-[var(--line)] bg-transparent p-3 text-sm outline-none focus:border-violet-400"
+            className="mt-4 w-full rounded-lg border border-[var(--line)] bg-transparent p-3 text-sm outline-none focus:border-brand"
           />
           <div className="mt-4 flex justify-end gap-2">
             <Dialog.Close asChild>

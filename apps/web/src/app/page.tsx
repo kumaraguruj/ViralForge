@@ -44,7 +44,7 @@ export default async function Dashboard() {
             </>
           );
           return (
-            <Card key={s.label} className="p-4 transition-colors hover:border-violet-400/30">
+            <Card key={s.label} className="p-4 transition-colors hover:border-brand/30">
               {s.href ? <Link href={s.href} className="block">{body}</Link> : body}
             </Card>
           );
@@ -61,7 +61,7 @@ export default async function Dashboard() {
             {run && (
               <div className="flex items-center gap-3">
                 <StatusPill status={run.status} />
-                <Link href={`/inbox/${run.id}`} className="text-sm text-violet-600 hover:underline dark:text-violet-300">Open run</Link>
+                <Link href={`/inbox/${run.id}`} className="text-sm text-brand-fg hover:underline ">Open run</Link>
               </div>
             )}
           </div>

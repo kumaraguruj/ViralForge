@@ -16,7 +16,7 @@ export function AppShell({ children, inbox }: { children: ReactNode; inbox: numb
     <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-[var(--line)] p-4 md:flex">
         <Link href="/" className="mb-8 flex items-center gap-2 px-2 pt-2">
-          <span className="accent-gradient grid size-8 place-items-center rounded-lg text-sm font-bold text-white">V</span>
+          <span className="accent-gradient grid size-8 place-items-center rounded-lg text-sm font-bold text-brand-ink">V</span>
           <span className="text-lg font-semibold tracking-tight">ViralForge</span>
         </Link>
         <nav className="flex flex-col gap-1">

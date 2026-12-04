@@ -28,7 +28,7 @@ export function Toaster({ children }: { children: ReactNode }) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 12 }}
               className={cn(
-                "glass pointer-events-auto max-w-sm rounded-xl px-4 py-3 text-sm shadow-xl",
+ "glass pointer-events-auto max-w-sm rounded-xl px-4 py-3 text-sm shadow-xl",
                 t.tone === "good" && "border-emerald-500/40",
                 t.tone === "bad" && "border-rose-500/40",
               )}

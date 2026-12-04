@@ -95,9 +95,9 @@ export function CommandPalette({ channelId, latestRunId }: { channelId: string |
                 <button
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(c)}
-                  className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm", i === active ? "bg-violet-500/15 text-[var(--ink)]" : "text-[var(--ink-soft)]")}
+                  className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm", i === active ? "bg-brand/15 text-[var(--ink)]" : "text-[var(--ink-soft)]")}
                 >
-                  <span className={i === active ? "text-violet-500 dark:text-violet-300" : ""}>{c.icon}</span>
+                  <span className={i === active ? "text-brand-fg" : ""}>{c.icon}</span>
                   <span className="flex-1">{c.label}</span>
                   {c.hint && <span className="text-xs text-[var(--ink-faint)]">{c.hint}</span>}
                 </button>

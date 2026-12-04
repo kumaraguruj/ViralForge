@@ -18,9 +18,9 @@ export function DisclosureCard({ runId, videoUrl, pending }: { runId: string; vi
         The Short is uploaded and <strong>private</strong>. YouTube didn’t accept the AI-content label through the API, so open the video in YouTube Studio,
         go to the details page and tick <em>Altered or synthetic content</em>. Then confirm here and ViralForge will {then}.
       </p>
-      <a href={videoUrl} target="_blank" rel="noreferrer" className="text-sm text-violet-600 hover:underline dark:text-violet-300">{videoUrl}</a>
+      <a href={videoUrl} target="_blank" rel="noreferrer" className="text-sm text-brand-fg hover:underline ">{videoUrl}</a>
       <label className="flex items-center gap-3 text-sm">
-        <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} className="size-4 accent-violet-500" />
+        <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} className="size-4 accent-brand" />
         I ticked “Altered or synthetic content” for this video in YouTube Studio
       </label>
       <Button

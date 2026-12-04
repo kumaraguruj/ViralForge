@@ -8,7 +8,7 @@ import { inboxCount, latestRun, listChannels } from "@/server/queries";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "ViralForge", description: "Tamil comedy Shorts studio for @GoViralAI" };
-export const viewport: Viewport = { themeColor: "#070b16" };
+export const viewport: Viewport = { themeColor: "#0b1020" };
 export const dynamic = "force-dynamic";
 
 const themeScript = `try{if(localStorage.getItem("vf-theme")==="light")document.documentElement.classList.remove("dark")}catch(e){}`;

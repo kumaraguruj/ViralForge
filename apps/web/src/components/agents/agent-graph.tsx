@@ -48,7 +48,7 @@ function AgentCard({ id, s }: { id: NodeId; s: AgentState }) {
       data-state={s.state}
       title={meta.role}
       className={cn(
-        "glass relative flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-3 transition-[border-color,box-shadow] duration-500 lg:flex-col lg:items-start lg:gap-2.5",
+ "glass relative flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-3 transition-[border-color,box-shadow] duration-500 lg:flex-col lg:items-start lg:gap-2.5",
         live && "shadow-[0_18px_40px_-22px_var(--agent)]",
         s.state === "error" && "border-rose-500/50",
       )}
@@ -78,7 +78,7 @@ function GateNode({ id, s, runId }: { id: NodeId; s: AgentState; runId: string |
   const body = (
     <div data-testid={`agent-${id}`} data-state={s.state} className="flex flex-col items-center justify-center gap-1.5 px-0.5 py-1 text-center lg:w-16">
       <Avatar agentId="you" state={s.state === "working" ? "waiting" : s.state} size={36} />
-      <span className={cn("max-w-[6.5rem] text-[11px] leading-tight", waiting ? "font-semibold text-pink-500 dark:text-pink-300" : "text-[var(--ink-faint)]")}>
+      <span className={cn("max-w-[6.5rem] text-[11px] leading-tight", waiting ? "font-semibold text-turn" : "text-[var(--ink-faint)]")}>
         {waiting ? "Your turn" : GATE_LABEL[node.gate!]}
       </span>
     </div>
@@ -101,7 +101,7 @@ function Wire({ from, to }: { from: AgentState; to: AgentState }) {
     <div className={cn("flex items-center justify-center", vertical ? "h-6 w-full" : "mt-4 w-3 shrink-0 self-start lg:mt-0 lg:w-7 lg:self-center")} aria-hidden>
       <div
         className={cn(vertical ? "h-full w-0.5" : "h-0.5 w-full", "rounded-full", flowing ? (vertical ? "vf-flow-y" : "vf-flow-x") : done ? "accent-gradient" : "bg-[var(--line)]")}
-        style={{ ["--from" as string]: "#ec4899" } as CSSProperties}
+        style={{ ["--from" as string]: "var(--brand)" } as CSSProperties}
       />
     </div>
   );
@@ -178,7 +178,7 @@ function Spotlight({ states, runId }: { states: Record<NodeId, AgentState>; runI
           </p>
         )}
         {focus.gate && runId && (
-          <Link href={`/inbox/${runId}`} className="accent-gradient mt-3 inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium text-white">
+          <Link href={`/inbox/${runId}`} className="accent-gradient mt-3 inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium text-brand-ink">
             Review now
           </Link>
         )}

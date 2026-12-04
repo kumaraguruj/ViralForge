@@ -9,38 +9,71 @@
 @theme {
   --font-sans: "Inter Variable", "Noto Sans Tamil", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-  --color-violet: #8b5cf6;
-  --color-pink: #ec4899;
   --spacing: 0.25rem;
+}
+
+/* Saffron night: marigold on deep indigo. Tokens switch with the mode; utilities read them. */
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-fg: var(--brand-fg);
+  --color-turn: var(--turn);
 }
 
 /* Deep-slate mission control by default; .light swaps the surface tokens. */
 :root {
-  --bg: #f4f6fb;
-  --bg-glow: rgba(139, 92, 246, 0.08);
-  --surface: rgba(255, 255, 255, 0.72);
+  --bg: #f4f5fa;
+  --bg-glow: rgba(245, 158, 11, 0.1);
+  --bg-glow-2: rgba(79, 70, 229, 0.06);
+  --surface: rgba(255, 255, 255, 0.75);
   --surface-strong: #ffffff;
   --line: rgba(15, 23, 42, 0.1);
-  --ink: #0f172a;
-  --ink-soft: #475569;
-  --ink-faint: #94a3b8;
+  --ink: #111827;
+  --ink-soft: #4b5568;
+  --ink-faint: #8a93a6;
+  --brand: #f59e0b;
+  --brand-2: #fb923c;
+  --brand-ink: #1f1300;
+  --brand-fg: #b45309;
+  --turn: #a16207;
+  --ag-scout: #0d9488;
+  --ag-writer: #b45309;
+  --ag-critic: #4f46e5;
+  --ag-voice: #e11d48;
+  --ag-render: #9333ea;
+  --ag-publisher: #2563eb;
+  --ag-you: #a16207;
 }
 .dark {
-  --bg: #070b16;
-  --bg-glow: rgba(139, 92, 246, 0.16);
-  --surface: rgba(148, 163, 184, 0.06);
-  --surface-strong: rgba(15, 23, 42, 0.9);
-  --line: rgba(148, 163, 184, 0.14);
-  --ink: #e2e8f0;
-  --ink-soft: #94a3b8;
-  --ink-faint: #64748b;
+  --bg: #0b1020;
+  --bg-glow: rgba(245, 158, 11, 0.13);
+  --bg-glow-2: rgba(99, 102, 241, 0.12);
+  --surface: rgba(165, 180, 252, 0.05);
+  --surface-strong: #151b30;
+  --line: rgba(165, 180, 252, 0.13);
+  --ink: #f1f2f8;
+  --ink-soft: #9aa3bf;
+  --ink-faint: #69708a;
+  --brand: #f59e0b;
+  --brand-2: #fbbf24;
+  --brand-ink: #1f1300;
+  --brand-fg: #fbbf24;
+  --turn: #fde68a;
+  --ag-scout: #2dd4bf;
+  --ag-writer: #f59e0b;
+  --ag-critic: #a5b4fc;
+  --ag-voice: #fb7185;
+  --ag-render: #c084fc;
+  --ag-publisher: #60a5fa;
+  --ag-you: #fde68a;
 }
 
 html,
 body {
   background:
     radial-gradient(1200px 600px at 80% -10%, var(--bg-glow), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(236, 72, 153, 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, var(--bg-glow-2), transparent 60%),
     var(--bg);
   color: var(--ink);
   min-height: 100%;
@@ -53,16 +86,17 @@ body {
   -webkit-backdrop-filter: blur(14px);
 }
 .accent-gradient {
-  background-image: linear-gradient(90deg, var(--color-violet), var(--color-pink));
+  background-image: linear-gradient(90deg, var(--brand), var(--brand-2));
+  color: var(--brand-ink);
 }
 .accent-text {
-  background-image: linear-gradient(90deg, var(--color-violet), var(--color-pink));
+  background-image: linear-gradient(90deg, var(--brand), var(--brand-2));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 :focus-visible {
-  outline: 2px solid var(--color-violet);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -94,7 +128,7 @@ body {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  border: 2px solid var(--agent, #ec4899);
+  border: 2px solid var(--agent, var(--turn));
   animation: vf-ring 1.6s ease-out infinite;
 }
 .vf-flow-x {

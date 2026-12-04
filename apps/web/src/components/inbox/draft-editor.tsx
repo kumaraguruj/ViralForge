@@ -4,7 +4,7 @@ import type { ContentDraft, DraftEdits } from "@viralforge/core/schemas/index";
 import { useState } from "react";
 import { Button } from "../ui/button";
 
-const field = "w-full rounded-lg border border-[var(--line)] bg-transparent px-3 py-2 text-sm outline-none focus:border-violet-400";
+const field = "w-full rounded-lg border border-[var(--line)] bg-transparent px-3 py-2 text-sm outline-none focus:border-brand";
 
 /** Inline edits are kept as a diff against the draft and sent with Approve. */
 export function DraftEditor({ draft, initial, onSave, onCancel }: { draft: ContentDraft; initial: DraftEdits; onSave: (e: DraftEdits) => void; onCancel: () => void }) {

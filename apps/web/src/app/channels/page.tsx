@@ -16,7 +16,7 @@ export default async function Channels() {
           const verified = !!c.youtubeChannelId && !!c.composioConnectedAccountId;
           return (
             <Link key={c.id} href={`/channels/${c.id}`}>
-              <Card className="transition hover:border-violet-400/40">
+              <Card className="transition hover:border-brand/40">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <h2 className="text-lg font-semibold">{c.displayName}</h2>

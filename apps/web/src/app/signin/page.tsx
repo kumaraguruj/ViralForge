@@ -8,14 +8,14 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   return (
     <div className="grid min-h-dvh place-items-center p-4">
       <Card className="w-full max-w-sm text-center">
-        <span className="accent-gradient mx-auto grid size-12 place-items-center rounded-xl text-lg font-bold text-white">V</span>
+        <span className="accent-gradient mx-auto grid size-12 place-items-center rounded-xl text-lg font-bold text-brand-ink">V</span>
         <h1 className="mt-4 text-xl font-semibold">ViralForge</h1>
         <p className="mt-1 text-sm text-[var(--ink-soft)]">Sign in with the Google account allowed for this studio.</p>
         {error && <p className="mt-4 rounded-lg bg-rose-500/10 p-2 text-sm text-rose-500">That account isn’t allowed here.</p>}
         <form
           className="mt-6"
           action={async () => {
-            "use server";
+ "use server";
             await signIn("google", { redirectTo: "/" });
           }}
         >
@@ -25,7 +25,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           <form
             className="mt-3"
             action={async (fd: FormData) => {
-              "use server";
+ "use server";
               await signIn("e2e", { email: String(fd.get("email")), redirectTo: "/" });
             }}
           >
