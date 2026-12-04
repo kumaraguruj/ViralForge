@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { deriveAgentStates, NODES, type AgentState, type NodeId, type NodeState } from "@/lib/agents";
 import { cn } from "@/lib/cn";
+import { DirectorBar } from "./director-bar";
 import { AGENT_META, GATE_LABEL } from "./meta";
 import { useRunEvents } from "./run-events";
 
@@ -211,7 +212,7 @@ export function AgentGraph({ spotlight = true, reviewLink = true }: { spotlight?
           <div className="flex w-14 shrink-0 flex-col items-center gap-1 text-center" data-state={st.state}>
             <Avatar agentId={n.agent} state={n.gate && st.state === "working" ? "waiting" : st.state} size={n.gate ? 30 : 36} />
             <span className={cn("text-[10px] leading-tight", st.state === "working" || st.state === "waiting" ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-faint)]")}>
-              {n.gate ? (st.state === "waiting" ? "You" : `Gate ${n.gate === "pick" ? "0" : n.gate}`) : meta.name}
+              {n.gate ? (st.state === "waiting" ? "You" : n.gate === "pick" ? "Pick" : `Gate ${n.gate}`) : meta.name}
             </span>
           </div>
         </div>
@@ -219,8 +220,9 @@ export function AgentGraph({ spotlight = true, reviewLink = true }: { spotlight?
     });
 
   return (
-    <div aria-label="Agent pipeline" className="space-y-6">
-      <div className="hidden items-stretch lg:flex">{row()}</div>
+    <div aria-label="Agent pipeline" className="space-y-5">
+      <DirectorBar />
+      <div className="relative hidden items-stretch lg:flex">{row()}</div>
       <div className="-mx-2 flex items-start overflow-x-auto px-2 pb-1 lg:hidden">{strip()}</div>
       {spotlight && (
         <div className="border-t border-[var(--line)] pt-5">

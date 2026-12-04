@@ -1,7 +1,8 @@
-import { Clapperboard, CloudUpload, Gavel, Mic, PenLine, Radar, UserRound, type LucideIcon } from "lucide-react";
+import { Clapperboard, CloudUpload, Crown, Gavel, Mic, PenLine, Radar, UserRound, type LucideIcon } from "lucide-react";
 import type { AgentId } from "@/lib/agents";
 
 export const AGENT_META: Record<AgentId, { name: string; role: string; color: string; Icon: LucideIcon }> = {
+  director: { name: "Director", role: "Runs the crew and decides each next step", color: "var(--ag-director)", Icon: Crown },
   scout: { name: "Scout", role: "Finds what's trending and screens it", color: "var(--ag-scout)", Icon: Radar },
   writer: { name: "Writer", role: "Writes three comedic angles", color: "var(--ag-writer)", Icon: PenLine },
   critic: { name: "Critic", role: "Scores hooks, jokes and risk", color: "var(--ag-critic)", Icon: Gavel },

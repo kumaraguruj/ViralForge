@@ -1,6 +1,6 @@
 import type { RunStatus } from "@viralforge/db";
 
-export type AgentId = "scout" | "writer" | "critic" | "voice" | "render" | "publisher" | "you";
+export type AgentId = "director" | "scout" | "writer" | "critic" | "voice" | "render" | "publisher" | "you";
 export type NodeId = "scout" | "pick" | "writer" | "critic" | "gateA" | "voice" | "render" | "gateB" | "publisher";
 export type NodeState = "idle" | "working" | "done" | "waiting" | "error";
 
@@ -119,7 +119,7 @@ export type TimelineSegment = { agent: AgentId; startMs: number; endMs: number; 
 /** One segment per agent (first to last event), with Claude cost and tokens summed. Input oldest first. */
 export function buildTimeline(eventsOldestFirst: StreamEvent[]): { segments: TimelineSegment[]; totalMs: number; totalCostUsd: number; totalTokens: number } {
   const map = new Map<AgentId, TimelineSegment>();
-  const evs = eventsOldestFirst.filter((e) => e.agent && e.agent !== "you");
+  const evs = eventsOldestFirst.filter((e) => e.agent && e.agent !== "you" && e.agent !== "director");
   for (const e of evs) {
     const t = time(e);
     const agent = e.agent as AgentId;
@@ -143,5 +143,22 @@ export function buildTimeline(eventsOldestFirst: StreamEvent[]): { segments: Tim
     totalMs: segments.length ? last - first : 0,
     totalCostUsd: segments.reduce((a, s) => a + s.costUsd, 0),
     totalTokens: segments.reduce((a, s) => a + s.tokens, 0),
+  };
+}
+
+export type DirectorState = { state: "idle" | "conducting" | "waiting" | "done" | "error"; line: string | null; next: string | null; action: string | null; decisions: number };
+
+/** The conductor's view: its latest call, where it sent the run, and how many decisions it has made. */
+export function deriveDirector(status: RunStatus | null, events: StreamEvent[]): DirectorState {
+  const mine = events.filter((e) => e.agent === "director").sort((a, b) => time(a) - time(b));
+  const last = mine.at(-1);
+  const state: DirectorState["state"] =
+    status === null ? "idle" : status === "done" || status === "rejected" ? "done" : status === "failed" || status === "blocked" ? "error" : status.startsWith("awaiting") ? "waiting" : "conducting";
+  return {
+    state,
+    line: last?.message ?? null,
+    next: typeof last?.detail?.next === "string" ? last.detail.next : null,
+    action: typeof last?.detail?.action === "string" ? last.detail.action : null,
+    decisions: mine.length,
   };
 }

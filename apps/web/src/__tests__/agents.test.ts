@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTimeline, deriveAgentStates, groupStream, type StreamEvent } from "../lib/agents";
+import { buildTimeline, deriveAgentStates, deriveDirector, groupStream, type StreamEvent } from "../lib/agents";
 
 const t0 = Date.parse("2026-12-03T10:00:00Z");
 let n = 0;
@@ -83,5 +83,28 @@ describe("buildTimeline", () => {
     expect(tl.segments[1]).toMatchObject({ durationMs: 10_000, costUsd: 0.012, tokens: 1500 });
     expect(tl.totalCostUsd).toBeCloseTo(0.012, 6);
     expect(tl.totalMs).toBe(20_000);
+  });
+});
+
+describe("deriveDirector", () => {
+  it("shows the latest decision, where it sent the run, and how many calls it has made", () => {
+    const events = [
+      ev("director", "end", "10 safe topics found. Your pick.", 1, { detail: { from: "scout", next: "pick", action: "route" } }),
+      ev("director", "end", "Topic picked. Writer, you're up.", 5, { detail: { from: "pick", next: "creator", action: "route" } }),
+    ];
+    expect(deriveDirector("drafting", events)).toMatchObject({ state: "conducting", line: "Topic picked. Writer, you're up.", next: "creator", decisions: 2 });
+  });
+  it("is waiting on you at a gate, done when the run is done, and idle with no run", () => {
+    expect(deriveDirector("awaiting_gate_a", []).state).toBe("waiting");
+    expect(deriveDirector("done", []).state).toBe("done");
+    expect(deriveDirector(null, []).state).toBe("idle");
+    expect(deriveDirector("failed", []).state).toBe("error");
+  });
+});
+
+describe("buildTimeline without the Director", () => {
+  it("leaves the Director's instant decisions out of the per-agent bars", () => {
+    const tl = buildTimeline([ev("scout", "start", "a", 0), ev("director", "end", "route", 1), ev("scout", "end", "b", 2)]);
+    expect(tl.segments.map((s) => s.agent)).toEqual(["scout"]);
   });
 });
