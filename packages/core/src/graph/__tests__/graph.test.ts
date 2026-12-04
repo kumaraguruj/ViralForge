@@ -261,7 +261,7 @@ describe("pipeline graph", () => {
     type E = { agent?: string; kind: string; message: string; detail?: Record<string, unknown> };
     const events = (emit.mock.calls as unknown as [E][]).map((c) => c[0]);
     const agents = [...new Set(events.map((e) => e.agent))];
-    expect(agents).toEqual(["scout", "you", "writer", "critic", "voice", "render", "publisher"]);
+    expect(agents).toEqual(["scout", "director", "you", "writer", "critic", "voice", "render", "publisher"]);
     expect(events.find((e) => e.agent === "scout" && e.detail?.done === 1)).toMatchObject({ detail: { done: 1, total: 12 } });
     expect(events.filter((e) => e.agent === "critic" && e.kind === "end")).toHaveLength(3);
     expect(events.find((e) => e.agent === "voice" && e.kind === "end")).toMatchObject({ detail: { durationSec: 3 } });
@@ -300,17 +300,62 @@ describe("pipeline graph", () => {
     await saver2.end();
   });
 
-  it("retry after a crash in the producer does not re-render an existing renderHash", async () => {
+  it("after two crashes in the producer the run stops; Resume does not re-render an existing renderHash", async () => {
     const { deps, render } = await makeDeps();
-    render.thumbnail.mockRejectedValueOnce(new Error("chrome crashed"));
+    render.thumbnail.mockRejectedValueOnce(new Error("chrome crashed")).mockRejectedValueOnce(new Error("chrome crashed again"));
     const graph = buildGraph(deps, new MemorySaver());
     const { runId, channel } = await newRun();
     await toGateA(graph, runId, channel.id);
     const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
-    await expect(resumeRun(graph, runId, { type: "approve", draftId: d.id })).rejects.toThrow(/chrome crashed/);
+    await expect(resumeRun(graph, runId, { type: "approve", draftId: d.id })).rejects.toThrow(/chrome crashed again/);
     expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("failed");
     await retryRun(graph, runId);
     expect((await runSnapshot(graph, runId)).gate).toBe("B");
     expect(render.short).toHaveBeenCalledTimes(1);
   });
+
+  it("the Director retries a one-off render failure by itself", async () => {
+    const { deps, render, emit } = await makeDeps();
+    render.thumbnail.mockRejectedValueOnce(new Error("chrome hiccup"));
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    expect((await runSnapshot(graph, runId)).gate).toBe("B");
+    const decisions = (emit.mock.calls as unknown as [{ agent?: string; detail?: Record<string, unknown> }][]).map((c) => c[0]).filter((e) => e.agent === "director");
+    expect(decisions.some((e) => e.detail?.action === "retry" && e.detail?.next === "producer")).toBe(true);
+  });
+
+  it("the Director asks for a fresh set of drafts once when every draft is below the bar", async () => {
+    const { deps } = await makeDeps();
+    const inner = deps.llm;
+    let writes = 0;
+    deps.llm = {
+      async structured(args) {
+        if (args.toolName === "write_drafts") writes += 1;
+        if (args.toolName === "critique_draft") return { value: args.schema.parse({ hook: 3, jokeDensity: 7, clarity: 8, originality: 8, policyRisk: 1 }), inputTokens: 0, outputTokens: 0, costUsd: 0 };
+        return inner.structured(args);
+      },
+    };
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    expect(writes).toBe(2);
+    expect((await runSnapshot(graph, runId)).gate).toBe("A");
+  });
+
+  it("the Director rescans once when no safe topics come back, then stops the run", async () => {
+    const { deps } = await makeDeps();
+    const base = deps.composio;
+    let scans = 0;
+    deps.composio = { ...base, execute: async (slug, args, ctx) => (slug === "YOUTUBE_LIST_MOST_POPULAR_VIDEOS" ? (scans++, { ok: true, data: { items: [] } }) : base.execute(slug, args, ctx)) };
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await startRun(graph, { runId, channelId: channel.id });
+    expect(scans).toBe(2);
+    const [run] = await db.select().from(runs).where(eq(runs.id, runId));
+    expect(run).toMatchObject({ status: "failed", error: expect.stringMatching(/no safe trending topics/i) });
+  });
+
 });

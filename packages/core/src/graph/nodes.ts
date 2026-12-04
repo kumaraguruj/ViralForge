@@ -50,7 +50,7 @@ export type GraphDeps = {
 export const TRIM_TARGET_SEC = 55;
 const TAIL_SEC = 0.6;
 
-async function setStatus(deps: GraphDeps, runId: string, status: RunStatus, extra: Partial<typeof runs.$inferInsert> = {}): Promise<void> {
+export async function setStatus(deps: GraphDeps, runId: string, status: RunStatus, extra: Partial<typeof runs.$inferInsert> = {}): Promise<void> {
   await deps.db.update(runs).set({ status, ...extra }).where(eq(runs.id, runId));
 }
 
@@ -58,7 +58,7 @@ async function setStatus(deps: GraphDeps, runId: string, status: RunStatus, extr
  * The step before a gate opens it (status + one activity event). Gate nodes never touch status themselves:
  * LangGraph re-runs a gate node on resume, and by then the web app has already claimed the gate.
  */
-async function openGate(deps: GraphDeps, runId: string, status: "awaiting_pick" | "awaiting_gate_a" | "awaiting_gate_b", node: string, message: string): Promise<void> {
+export async function openGate(deps: GraphDeps, runId: string, status: "awaiting_pick" | "awaiting_gate_a" | "awaiting_gate_b", node: string, message: string): Promise<void> {
   await setStatus(deps, runId, status);
   const gate = status === "awaiting_pick" ? "pick" : status === "awaiting_gate_a" ? "A" : "B";
   await deps.emit({ runId, node, agent: "you", kind: "gate", message, detail: { gate } });
@@ -156,7 +156,6 @@ export function makeNodes(deps: GraphDeps) {
           .onConflictDoNothing();
       }
       await deps.emit({ runId: s.runId, node: "scout", agent: "scout", kind: "end", message: `${candidates.length} safe topics ranked by viral score`, detail: { safe: candidates.length } });
-      if (!s.selectedCandidateId) await openGate(deps, s.runId, "awaiting_pick", "pick", "Waiting for a topic pick");
       return { candidates, status: "awaiting_pick" };
     },
 
@@ -219,7 +218,6 @@ export function makeNodes(deps: GraphDeps) {
         for (const d of drafts) await saveDraftVersion(deps.db, s.runId, d, s.drafts.length > 0 ? "regenerate" : "generated", feedback ?? null);
       }
       await deps.emit({ runId: s.runId, node: "creator", agent: "writer", kind: "end", message: s.rewriteTarget ? "Rewrite ready" : `${drafts.length} drafts ready`, detail: { drafts: drafts.length } });
-      await openGate(deps, s.runId, "awaiting_gate_a", "gateA", "Scripts waiting for approval");
       return { drafts, rewriteTarget: null, pendingFeedback: null, approvedDraftId: null };
     },
 
@@ -359,7 +357,6 @@ export function makeNodes(deps: GraphDeps) {
         .set({ status: "done", thumbnailPath, videoPath: finalVideo })
         .where(and(eq(renderJobs.renderHash, renderHash)));
       await deps.emit({ runId: s.runId, node: "producer", agent: "render", kind: "end", message: `Rendered a ${props.durationSec.toFixed(1)} s Short and its thumbnail`, detail: { durationSec: props.durationSec, progress: 1 } });
-      await openGate(deps, s.runId, "awaiting_gate_b", "gateB", "Video waiting for final approval");
       return {
         renderHash,
         renderJob: { renderHash, status: "done", progress: 1 },

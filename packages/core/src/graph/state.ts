@@ -1,6 +1,7 @@
 import { Annotation } from "@langchain/langgraph";
 import type { ContentDraft, Language, RenderJobState, RewriteEntry, RunStatus, TrendCandidate, UploadResult, VideoAsset } from "../schemas";
 import type { PublishDecision } from "../agents/publisher";
+import { EMPTY_BUDGET, type DirectorBudget, type Next, type Step } from "./director";
 
 export type Route = "pick" | "creator" | "gateA" | "producer" | "gateB" | "publisher" | "end" | null;
 
@@ -26,6 +27,13 @@ export const PipelineState = Annotation.Root({
   status: last<RunStatus>(() => "scouting"),
   errors: last<string[]>(() => []),
   route: last<Route>(() => null),
+  /** The step that just reported to the Director. */
+  lastStep: last<Step | null>(() => null),
+  /** Where the Director sent the run next. */
+  directorNext: last<Next | null>(() => null),
+  directorBudget: last<DirectorBudget>(() => EMPTY_BUDGET),
+  /** A retryable failure the step handed to the Director instead of stopping the run. */
+  failure: last<{ step: Step; message: string } | null>(() => null),
 });
 
 export type PipelineValues = typeof PipelineState.State;

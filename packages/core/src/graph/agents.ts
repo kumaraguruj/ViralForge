@@ -1,7 +1,7 @@
 import type { LlmPort, StructuredArgs, StructuredResult } from "../llm/port";
 
 /** The workers shown in the UI. "you" is the human at a gate. */
-export type AgentId = "scout" | "writer" | "critic" | "voice" | "render" | "publisher" | "you";
+export type AgentId = "director" | "scout" | "writer" | "critic" | "voice" | "render" | "publisher" | "you";
 
 /** Which agent a Composio tool call belongs to, for the thought stream. */
 export function agentForSlug(slug: string): AgentId {
