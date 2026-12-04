@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CandidateList } from "@/components/inbox/candidate-list";
+import { TrendRadar } from "@/components/inbox/trend-radar";
 import { Card } from "@/components/ui/card";
 import { latestRun } from "@/server/queries";
 import { getRunView } from "@/server/run-view";
@@ -22,6 +23,11 @@ export default async function Trends() {
               <p className="mb-2 text-sm text-[var(--ink-soft)]">
                 This run already has a topic. <Link href={`/inbox/${view.run.id}`} className="text-violet-600 hover:underline dark:text-violet-300">Open the run</Link>
               </p>
+            )}
+            {view.candidates.length > 0 && (
+              <div className="mb-6 border-b border-[var(--line)] pb-6">
+                <TrendRadar runId={view.run.id} candidates={view.candidates} canPick={view.run.status === "awaiting_pick"} />
+              </div>
             )}
             <CandidateList runId={view.run.id} candidates={view.candidates} canPick={view.run.status === "awaiting_pick"} />
           </>

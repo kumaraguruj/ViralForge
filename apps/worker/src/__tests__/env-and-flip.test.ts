@@ -22,6 +22,15 @@ describe("parseWorkerEnv", () => {
   });
 });
 
+describe("parseWorkerEnv empty values", () => {
+  it("treats an empty variable (KEY=) as unset", () => {
+    const env = parseWorkerEnv({ ...base, VIRALFORGE_FAKE_EXTERNALS: "1", ELEVENLABS_CONNECTED_ACCOUNT_ID: "", YOUTUBE_READ_CONNECTED_ACCOUNT_ID: "" });
+    expect(env.ELEVENLABS_CONNECTED_ACCOUNT_ID).toBeUndefined();
+    expect(env.YOUTUBE_READ_CONNECTED_ACCOUNT_ID).toBeUndefined();
+    expect(() => parseWorkerEnv({ ...base, VIRALFORGE_FAKE_EXTERNALS: "0", COMPOSIO_API_KEY: "k", ANTHROPIC_API_KEY: "k", ELEVENLABS_CONNECTED_ACCOUNT_ID: "" })).toThrow(/ELEVENLABS_CONNECTED_ACCOUNT_ID/);
+  });
+});
+
 describe("flipToPublic", () => {
   it("guards the channel identity, then sets the video public", async () => {
     await seed(db);

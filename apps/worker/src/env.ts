@@ -19,7 +19,9 @@ export type WorkerEnv = z.infer<typeof Env> & { fake: boolean };
 
 /** Validates the worker's environment; with real externals, every key needed for a full run must be present. */
 export function parseWorkerEnv(raw: NodeJS.ProcessEnv): WorkerEnv {
-  const env = Env.parse(raw);
+  // `KEY=` in a .env file arrives as "": treat it as unset so defaults and required checks apply.
+  const cleaned = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined && v.trim() !== ""));
+  const env = Env.parse(cleaned);
   const fake = env.VIRALFORGE_FAKE_EXTERNALS === "1";
   if (!fake) {
     const missing = (["COMPOSIO_API_KEY", "ANTHROPIC_API_KEY", "ELEVENLABS_CONNECTED_ACCOUNT_ID"] as const).filter((k) => !env[k]);

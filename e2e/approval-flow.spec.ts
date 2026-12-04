@@ -9,7 +9,7 @@ test("trigger run → approve draft 2 with an edit → approve video → mocked 
   await page.goto("/signin");
   await page.getByLabel("Test email").fill(E2E_ENV.ALLOWED_EMAIL);
   await page.getByRole("button", { name: "Test sign-in" }).click();
-  await expect(page.getByRole("heading", { name: "Studio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mission control" })).toBeVisible();
 
   // Connect and verify the channel's publishing account (fake Composio says it owns GoViralAI).
   await page.getByRole("link", { name: "Channels" }).first().click();

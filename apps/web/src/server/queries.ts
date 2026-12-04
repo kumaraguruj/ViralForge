@@ -2,6 +2,7 @@ import "server-only";
 import { activity, channels, runs, trendCandidates, uploads, type RunStatus } from "@viralforge/db";
 import { quotaRemaining } from "@viralforge/core/agents/publisher/quota";
 import { and, avg, count, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import type { AgentId, StreamEvent } from "@/lib/agents";
 import { db } from "./db";
 
 export const GATE_STATUSES: RunStatus[] = ["awaiting_pick", "awaiting_gate_a", "awaiting_gate_b"];
@@ -40,6 +41,28 @@ export async function latestRun() {
   return run ?? null;
 }
 
-export async function recentActivity(limit = 40) {
-  return db.select().from(activity).orderBy(desc(activity.createdAt)).limit(limit);
+/** A run's events, oldest first, shaped for the client stream. */
+export async function runEvents(runId: string, limit = 400): Promise<StreamEvent[]> {
+  const rows = await db.select().from(activity).where(eq(activity.runId, runId)).orderBy(desc(activity.createdAt)).limit(limit);
+  return rows.reverse().map((r) => ({
+    id: r.id,
+    runId: r.runId,
+    node: r.node,
+    agent: (r.agent ?? null) as AgentId | null,
+    kind: r.kind,
+    message: r.message,
+    latencyMs: r.latencyMs,
+    costUsd: r.costUsd === null ? null : Number(r.costUsd),
+    detail: (r.detail ?? null) as Record<string, unknown> | null,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+export async function recentRuns(limit = 6) {
+  return db
+    .select({ id: runs.id, status: runs.status, createdAt: runs.createdAt, title: trendCandidates.title })
+    .from(runs)
+    .leftJoin(trendCandidates, and(eq(trendCandidates.runId, runs.id), eq(trendCandidates.id, runs.selectedCandidateId)))
+    .orderBy(desc(runs.createdAt))
+    .limit(limit);
 }

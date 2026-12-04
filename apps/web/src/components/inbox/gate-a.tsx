@@ -4,6 +4,9 @@ import type { ContentDraft, DraftEdits, DraftScores } from "@viralforge/core/sch
 import { AlertTriangle, Check, History, Pencil, RefreshCcw, Wand2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
+import { criticSummary } from "@/lib/ui-helpers";
+import { AGENT_META } from "../agents/meta";
+import { motion } from "framer-motion";
 import { Badge } from "../ui/card";
 import { Button } from "../ui/button";
 import { DraftEditor } from "./draft-editor";
@@ -17,14 +20,18 @@ const SCORE_LABEL: Record<keyof DraftScores, string> = { hook: "Hook", jokeDensi
 
 function Scores({ s }: { s: DraftScores }) {
   return (
-    <dl className="grid grid-cols-5 gap-2 text-center">
-      {(Object.keys(SCORE_LABEL) as (keyof DraftScores)[]).map((k) => {
+    <dl className="space-y-1.5">
+      {(Object.keys(SCORE_LABEL) as (keyof DraftScores)[]).map((k, i) => {
         const v = s[k];
         const good = k === "policyRisk" ? v <= 4 : v >= 6;
+        const color = k === "policyRisk" ? (good ? "#34d399" : "#f43f5e") : good ? "#a78bfa" : "#f43f5e";
         return (
-          <div key={k}>
-            <dd className={cn("text-lg font-semibold tabular-nums", good ? "text-[var(--ink)]" : "text-rose-500")}>{v}</dd>
-            <dt className="text-[11px] text-[var(--ink-faint)]">{SCORE_LABEL[k]}</dt>
+          <div key={k} className="grid grid-cols-[5.5rem_1fr_1.5rem] items-center gap-2 text-xs">
+            <dt className="text-[var(--ink-faint)]">{SCORE_LABEL[k]}</dt>
+            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
+              <motion.div className="h-full rounded-full" style={{ background: color }} initial={{ width: 0 }} animate={{ width: `${v * 10}%` }} transition={{ delay: 0.15 + i * 0.07, type: "spring", stiffness: 70, damping: 16 }} />
+            </div>
+            <dd className={cn("text-right font-semibold tabular-nums", good ? "text-[var(--ink)]" : "text-rose-500")}>{v}</dd>
           </div>
         );
       })}
@@ -32,10 +39,60 @@ function Scores({ s }: { s: DraftScores }) {
   );
 }
 
+function CriticBubble({ scores, notes }: { scores: DraftScores; notes: string[] }) {
+  const meta = AGENT_META.critic;
+  return (
+    <div className="flex gap-2.5">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${meta.color} 22%, transparent)` }}>
+        <meta.Icon size={13} style={{ color: meta.color }} />
+      </span>
+      <div className="relative rounded-2xl rounded-tl-sm border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 text-xs leading-relaxed text-[var(--ink-soft)]">
+        <p>{criticSummary(scores)}</p>
+        {notes.map((n) => (
+          <p key={n} className="mt-1 flex gap-1.5 text-amber-700 dark:text-amber-200"><AlertTriangle size={12} className="mt-0.5 shrink-0" />{n}</p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Beat timeline: one segment per beat on the Short's clock; hover or focus to light up that line. */
+function BeatScrubber({ script, active, onActive }: { script: ContentDraft["script"]; active: number | null; onActive: (i: number | null) => void }) {
+  const total = Math.max(1, (script.at(-1)?.t ?? 0) + 2.5);
+  return (
+    <div className="mt-4">
+      <div className="relative flex h-6 gap-0.5" role="group" aria-label="Beat timeline" onMouseLeave={() => onActive(null)}>
+        {script.map((b, i) => {
+          const end = script[i + 1]?.t ?? total;
+          return (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Beat ${i + 1} at ${b.t.toFixed(1)} seconds`}
+              onMouseEnter={() => onActive(i)}
+              onFocus={() => onActive(i)}
+              onClick={(e) => (e.stopPropagation(), onActive(i))}
+              className={cn("relative h-full rounded transition-all", b.punchline ? "bg-pink-500/40" : "bg-violet-500/25", active === i && (b.punchline ? "bg-pink-500" : "bg-violet-500"))}
+              style={{ flexGrow: Math.max(0.4, end - b.t) }}
+            >
+              {b.punchline && <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[10px]">✦</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-1 flex justify-between font-mono text-[10px] text-[var(--ink-faint)]">
+        <span>0 s</span>
+        <span>~{Math.round(total)} s</span>
+      </div>
+    </div>
+  );
+}
+
 export function GateA({ runId, drafts }: { runId: string; drafts: { draft: ContentDraft; versions: Version[] }[] }) {
   const [selected, setSelected] = useState(0);
   const [editing, setEditing] = useState<number | null>(null);
   const [edits, setEdits] = useState<Record<string, DraftEdits>>({});
+  const [beat, setBeat] = useState<Record<string, number | null>>({});
   const [rewriteOpen, setRewriteOpen] = useState(false);
   const [regenOpen, setRegenOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -81,8 +138,11 @@ export function GateA({ runId, drafts }: { runId: string; drafts: { draft: Conte
           const shown = { ...d, ...e } as ContentDraft;
           const isSel = i === selected;
           return (
-            <article
+            <motion.article
               key={d.id}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.08, type: "spring", stiffness: 120, damping: 18 }}
               data-testid={`draft-${i + 1}`}
               aria-selected={isSel}
               onClick={() => setSelected(i)}
@@ -103,9 +163,15 @@ export function GateA({ runId, drafts }: { runId: string; drafts: { draft: Conte
               ) : (
                 <>
                   <p className="mt-4 text-lg font-semibold leading-snug">“{shown.hook}”</p>
-                  <ol className="mt-3 space-y-2 text-sm">
+                  <BeatScrubber script={shown.script} active={beat[d.id] ?? null} onActive={(j) => setBeat((m) => ({ ...m, [d.id]: j }))} />
+                  <ol className="mt-3 space-y-1 text-sm">
                     {shown.script.map((b, j) => (
-                      <li key={j} className="flex gap-3">
+                      <li
+                        key={j}
+                        className={cn("-mx-2 flex gap-3 rounded-lg px-2 py-0.5 transition-colors", beat[d.id] === j && "bg-[var(--surface)]")}
+                        onMouseEnter={() => setBeat((m) => ({ ...m, [d.id]: j }))}
+                        onMouseLeave={() => setBeat((m) => ({ ...m, [d.id]: null }))}
+                      >
                         <span className="w-10 shrink-0 font-mono text-xs leading-6 text-[var(--ink-faint)]">{b.t.toFixed(1)}s</span>
                         <span className={cn("leading-6", b.punchline && "text-pink-600 dark:text-pink-300")}>{b.voiceLine}</span>
                       </li>
@@ -117,13 +183,7 @@ export function GateA({ runId, drafts }: { runId: string; drafts: { draft: Conte
 
               <div className="mt-auto space-y-4 pt-5">
                 <Scores s={d.scores} />
-                {d.riskNotes.length > 0 && (
-                  <ul className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
-                    {d.riskNotes.map((n) => (
-                      <li key={n} className="flex gap-2"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{n}</li>
-                    ))}
-                  </ul>
-                )}
+                <CriticBubble scores={d.scores} notes={d.riskNotes} />
                 {versions.length > 1 && (
                   <details className="text-xs text-[var(--ink-soft)]" onClick={(ev) => ev.stopPropagation()}>
                     <summary className="flex cursor-pointer items-center gap-1"><History size={12} /> {versions.length} versions</summary>
@@ -142,7 +202,7 @@ export function GateA({ runId, drafts }: { runId: string; drafts: { draft: Conte
                   <Button size="sm" variant="ghost" onClick={() => (setSelected(i), setRewriteOpen(true))}><Wand2 size={14} /> Rewrite</Button>
                 </div>
               </div>
-            </article>
+            </motion.article>
           );
         })}
       </div>

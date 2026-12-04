@@ -1,40 +1,36 @@
 import { ExternalLink } from "lucide-react";
 import { notFound } from "next/navigation";
-import { ActivityFeed, type FeedItem } from "@/components/activity-feed";
+import { AgentGraph } from "@/components/agents/agent-graph";
+import { RunEventsProvider } from "@/components/agents/run-events";
+import { RunTimeline } from "@/components/agents/run-timeline";
+import { ThoughtStream } from "@/components/agents/thought-stream";
+import { StatusPill } from "@/components/status-pill";
 import { CandidateList } from "@/components/inbox/candidate-list";
+import { TrendRadar } from "@/components/inbox/trend-radar";
 import { GateA } from "@/components/inbox/gate-a";
 import { GateB } from "@/components/inbox/gate-b";
 import { DisclosureCard } from "@/components/inbox/disclosure-card";
 import { RetryButton } from "@/components/inbox/retry-button";
 import { canResume } from "@/lib/retry";
 import Link from "next/link";
-import { RunLive } from "@/components/inbox/run-live";
-import { PipelineRail } from "@/components/pipeline-rail";
 import { Card } from "@/components/ui/card";
-import { db } from "@/server/db";
+import { runEvents } from "@/server/queries";
 import { getRunView } from "@/server/run-view";
-import { activity } from "@viralforge/db";
-import { desc, eq } from "drizzle-orm";
 
-const WORKING: Record<string, string> = {
-  scouting: "Scanning YouTube trending for India and screening topics…",
-  drafting: "Writing three drafts and scoring them…",
-  producing: "Recording the Tamil voiceover and rendering the Short…",
-  publishing: "Uploading to YouTube…",
-};
 
 export default async function RunPage({ params }: { params: Promise<{ runId: string }> }) {
   const { runId } = await params;
   const view = await getRunView(runId);
   if (!view) notFound();
   const { run } = view;
-  const feed = await db.select().from(activity).where(eq(activity.runId, runId)).orderBy(desc(activity.createdAt)).limit(30);
+  const events = await runEvents(runId);
   const approved = view.drafts.find((d) => d.draft.id === run.approvedDraftId)?.draft;
 
   return (
+    <RunEventsProvider runId={runId} status={run.status} initial={events}>
     <div className="space-y-6">
-      <RunLive runId={runId} />
       <div>
+        <div className="mb-2"><StatusPill status={run.status} /></div>
         <h1 className="text-2xl font-semibold tracking-tight">{view.selected?.title ?? "New run"}</h1>
         {view.selected && (
           <a href={view.selected.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm text-[var(--ink-soft)] hover:underline">
@@ -42,18 +38,16 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           </a>
         )}
       </div>
-      <Card><PipelineRail status={run.status} /></Card>
-
-      {WORKING[run.status] && (
-        <Card className="flex items-center gap-3 text-sm text-[var(--ink-soft)]">
-          <span className="accent-gradient size-2 animate-pulse rounded-full" />
-          {WORKING[run.status]}
-        </Card>
-      )}
+      <Card><AgentGraph reviewLink={false} /></Card>
 
       {run.status === "awaiting_pick" && (
         <Card>
-          <h2 className="mb-2 font-semibold">Pick a topic</h2>
+          <h2 className="mb-4 font-semibold">Pick a topic</h2>
+          {view.candidates.length > 0 && (
+            <div className="mb-6 border-b border-[var(--line)] pb-6">
+              <TrendRadar runId={runId} candidates={view.candidates} canPick />
+            </div>
+          )}
           <CandidateList runId={runId} candidates={view.candidates} canPick />
         </Card>
       )}
@@ -104,7 +98,11 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
         </Card>
       )}
 
-      <Card><ActivityFeed runId={runId} initial={feed.map((f) => ({ ...f, kind: f.kind as FeedItem["kind"] }))} /></Card>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2"><ThoughtStream limit={30} /></Card>
+        <Card><RunTimeline /></Card>
+      </div>
     </div>
+    </RunEventsProvider>
   );
 }

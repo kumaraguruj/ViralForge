@@ -4,6 +4,18 @@ A self-hosted studio that turns **verified trending topics** into **original Tam
 
 This is **slice 1**: one complete path, from YouTube trending (India) to a private upload. Reddit, web fact-checking, the Studio and Published pages, cost caps, notifications and the ⌘K palette come in Plan 2 (see `docs/superpowers/`).
 
+## The console
+
+**Mission control** shows the six agents (Scout, Writer, Critic, Voice, Render, Publisher) as live nodes, with your three approval gates between them:
+- **Graph:** packets flow along the wire toward whichever agent is working, and a spotlight underneath shows what it is doing right now.
+- **Thought stream:** each agent narrates its steps. You can expand any step to see its Composio and Claude calls, with latency, tokens and cost.
+- **Run timeline:** shows where the time and money went.
+- **Trends:** a radar that plots today's safe topics.
+- **Gate A:** animated scores, the Critic's verdict and a beat scrubber for each draft.
+- **⌘K / Ctrl+K:** jump anywhere or start a run.
+
+All of this is driven by structured activity events (`agent`, `kind`, `detail`). The worker writes them to Postgres and `NOTIFY`s the SSE route.
+
 ## Architecture
 
 ```mermaid
