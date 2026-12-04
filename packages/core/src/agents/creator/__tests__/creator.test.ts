@@ -104,6 +104,21 @@ describe("generateDrafts", () => {
     expect(calls[0]!.user).toContain("make the ending sharper");
   });
 
+  it("reports each critique and regeneration", async () => {
+    const { llm } = scriptedLlm({
+      write_drafts: [{ drafts: [gen("a"), gen("b"), gen("c")] }],
+      critique_draft: [weakHook, good, good, good],
+      write_draft: [gen("a2")],
+    });
+    const onEvent = vi.fn();
+    await generateDrafts({ ...deps(llm), onEvent }, { candidate, channel });
+    const types = onEvent.mock.calls.map((c) => c[0]);
+    expect(types[0]).toEqual({ type: "critique", index: 0, scores: weakHook });
+    expect(types[1]).toEqual({ type: "regenerating", index: 0, reasons: ["hook 3"] });
+    expect(types[2]).toEqual({ type: "critique", index: 0, scores: good });
+    expect(types.filter((t) => t.type === "critique")).toHaveLength(4);
+  });
+
   it("allows Tanglish only when the channel allows it", async () => {
     const { llm, calls } = scriptedLlm({ write_drafts: [{ drafts: [gen("a"), gen("b"), gen("c")] }], critique_draft: [good, good, good] });
     await generateDrafts(deps(llm), { candidate, channel });

@@ -6,7 +6,8 @@ import { classifySafety } from "../safety";
 import type { TrendCandidate } from "../schemas";
 import { MostPopularResponse, normalizeYouTube } from "./normalize/youtube";
 
-export type ScoutDeps = { composio: ComposioPort; llm: LlmPort; now: () => Date; toolDeps?: RunToolDeps };
+export type ScoutProgress = { kind: "fetched"; total: number } | { kind: "screened"; done: number; total: number; safe: number; title: string; verdict: "safe" | "dropped" };
+export type ScoutDeps = { composio: ComposioPort; llm: LlmPort; now: () => Date; toolDeps?: RunToolDeps; onProgress?: (p: ScoutProgress) => void | Promise<void> };
 export type ScoutInput = { channel: Pick<ChannelRow, "regionCode" | "bannedTopics">; ctx: ToolCtx; topN?: number };
 
 /**
@@ -25,12 +26,14 @@ export async function runScout(deps: ScoutDeps, input: ScoutInput): Promise<Tren
   );
   const now = deps.now();
   const ranked = res.items.map((item) => normalizeYouTube(item, now)).sort((a, b) => b.viralScore - a.viralScore);
+  await deps.onProgress?.({ kind: "fetched", total: ranked.length });
 
   const safe: TrendCandidate[] = [];
-  for (const candidate of ranked) {
+  for (const [i, candidate] of ranked.entries()) {
     if (safe.length >= topN) break;
     const verdict = await classifySafety(deps.llm, candidate, input.channel.bannedTopics);
     if (verdict.safe) safe.push(candidate);
+    await deps.onProgress?.({ kind: "screened", done: i + 1, total: ranked.length, safe: safe.length, title: candidate.title, verdict: verdict.safe ? "safe" : "dropped" });
   }
   return safe;
 }

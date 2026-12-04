@@ -43,6 +43,19 @@ describe("runScout", () => {
   });
 });
 
+describe("runScout progress", () => {
+  it("reports the fetch and each screening step", async () => {
+    const onProgress = vi.fn();
+    const d = { ...deps(), onProgress };
+    const out = await runScout(d, { channel, ctx, topN: 3 });
+    expect(onProgress.mock.calls[0]?.[0]).toEqual({ kind: "fetched", total: 12 });
+    const screened = onProgress.mock.calls.map((c) => c[0]).filter((e) => e.kind === "screened");
+    expect(screened.at(-1)).toMatchObject({ safe: out.length });
+    expect(screened.length).toBeGreaterThanOrEqual(3);
+    expect(screened[0]).toMatchObject({ done: 1, total: 12 });
+  });
+});
+
 describe("normalizeYouTube", () => {
   it("converts string statistics to numbers and marks fact check unchecked", () => {
     const c = normalizeYouTube(fixture.items[0]!, new Date("2026-12-03T12:00:00Z"));

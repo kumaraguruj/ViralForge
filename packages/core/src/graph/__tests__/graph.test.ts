@@ -250,6 +250,27 @@ describe("pipeline graph", () => {
     expect((await db.select().from(runs).where(eq(runs.id, runId)))[0]!.status).toBe("blocked");
   });
 
+  it("narrates each agent with progress details through a full run", async () => {
+    const { deps, emit } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    await resumeRun(graph, runId, { type: "private", meta });
+    type E = { agent?: string; kind: string; message: string; detail?: Record<string, unknown> };
+    const events = (emit.mock.calls as unknown as [E][]).map((c) => c[0]);
+    const agents = [...new Set(events.map((e) => e.agent))];
+    expect(agents).toEqual(["scout", "you", "writer", "critic", "voice", "render", "publisher"]);
+    expect(events.find((e) => e.agent === "scout" && e.detail?.done === 1)).toMatchObject({ detail: { done: 1, total: 12 } });
+    expect(events.filter((e) => e.agent === "critic" && e.kind === "end")).toHaveLength(3);
+    expect(events.find((e) => e.agent === "voice" && e.kind === "end")).toMatchObject({ detail: { durationSec: 3 } });
+    expect(events.find((e) => e.agent === "render" && e.kind === "end")).toMatchObject({ detail: { durationSec: expect.any(Number) } });
+    expect(events.filter((e) => e.agent === "publisher").map((e) => e.detail?.step)).toEqual(expect.arrayContaining(["identity", "uploaded", "label", "thumbnail", "verified"]));
+    expect(events.filter((e) => e.agent === "you").map((e) => e.detail?.gate)).toEqual(["pick", "A", "B"]);
+    expect(events.some((e) => e.kind === "tool" && e.agent === "writer" && typeof e.detail?.costUsd === "number")).toBe(true);
+  });
+
   it("sendBack from gate B returns to gate A with the feedback recorded", async () => {
     const { deps } = await makeDeps();
     const graph = buildGraph(deps, new MemorySaver());

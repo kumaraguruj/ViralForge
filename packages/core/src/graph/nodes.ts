@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { interrupt } from "@langchain/langgraph";
 import { channels, drafts as draftsTable, draftVersions, renderJobs, runs, trendCandidates, type ChannelRow, type Db } from "@viralforge/db";
 import { and, eq, max } from "drizzle-orm";
-import { generateDrafts } from "../agents/creator";
+import { generateDrafts, type CreatorEvent } from "../agents/creator";
 import { synthesize, VoiceoverTooLongError, type BlobStore } from "../agents/producer";
 import { publish } from "../agents/publisher";
 import { runScout } from "../agents/scout";
@@ -12,6 +12,7 @@ import type { ComposioPort, RunToolDeps } from "../composio";
 import type { LlmPort } from "../llm";
 import { ContentDraft, GateADecision, GateBDecision, PickDecision, type Beat, type RewriteEntry, type RunStatus } from "../schemas";
 import type { WordTiming } from "../text";
+import { meteredLlm } from "./agents";
 import type { Emit } from "./events";
 import type { PipelineUpdate, PipelineValues } from "./state";
 
@@ -59,7 +60,8 @@ async function setStatus(deps: GraphDeps, runId: string, status: RunStatus, extr
  */
 async function openGate(deps: GraphDeps, runId: string, status: "awaiting_pick" | "awaiting_gate_a" | "awaiting_gate_b", node: string, message: string): Promise<void> {
   await setStatus(deps, runId, status);
-  await deps.emit({ runId, node, kind: "gate", message });
+  const gate = status === "awaiting_pick" ? "pick" : status === "awaiting_gate_a" ? "A" : "B";
+  await deps.emit({ runId, node, agent: "you", kind: "gate", message, detail: { gate } });
 }
 
 /** A decision that can't be applied re-opens its gate (one error event) instead of failing the run. */
@@ -73,7 +75,7 @@ async function reopenGate(
   reason: string,
 ): Promise<void> {
   await setStatus(deps, runId, status);
-  await deps.emit({ runId, node, kind: "error", message: `${reason} Choose again.` });
+  await deps.emit({ runId, node, agent: "you", kind: "error", message: `${reason} Choose again.` });
 }
 
 async function loadChannel(db: Db, id: string): Promise<ChannelRow> {
@@ -104,6 +106,21 @@ async function saveDraftVersion(db: Db, runId: string, draft: ContentDraft, reas
 }
 
 export function makeNodes(deps: GraphDeps) {
+  /** The LLM, reporting every call (tokens, cost, latency) into the run's thought stream. */
+  const llmFor = (runId: string, node: string) =>
+    meteredLlm(deps.llm, (c) =>
+      deps.emit({
+        runId,
+        node,
+        agent: c.agent,
+        kind: "tool",
+        message: `Claude · ${c.toolName}`,
+        latencyMs: c.latencyMs,
+        costUsd: c.costUsd,
+        detail: { tool: c.toolName, inputTokens: c.inputTokens, outputTokens: c.outputTokens, costUsd: c.costUsd },
+      }),
+    );
+
   return {
     async scout(s: PipelineValues): Promise<PipelineUpdate> {
       if (s.candidates.length > 0) return {};
@@ -111,8 +128,25 @@ export function makeNodes(deps: GraphDeps) {
       const channel = await loadChannel(deps.db, s.channelId);
       const connectedAccountId = channel.composioConnectedAccountId ?? deps.youtubeReadAccountId;
       if (!connectedAccountId) throw new Error("No YouTube account for trending reads: set the channel's account or YOUTUBE_READ_CONNECTED_ACCOUNT_ID");
+      await deps.emit({ runId: s.runId, node: "scout", agent: "scout", kind: "start", message: `Scanning YouTube trending for ${channel.regionCode}` });
       const candidates = await runScout(
-        { composio: deps.composio, llm: deps.llm, now: deps.now, ...(deps.toolDeps ? { toolDeps: deps.toolDeps } : {}) },
+        {
+          composio: deps.composio,
+          llm: llmFor(s.runId, "scout"),
+          now: deps.now,
+          ...(deps.toolDeps ? { toolDeps: deps.toolDeps } : {}),
+          onProgress: (p) =>
+            p.kind === "fetched"
+              ? deps.emit({ runId: s.runId, node: "scout", agent: "scout", kind: "progress", message: `Fetched ${p.total} trending videos`, detail: { done: 0, total: p.total } })
+              : deps.emit({
+                  runId: s.runId,
+                  node: "scout",
+                  agent: "scout",
+                  kind: "progress",
+                  message: `${p.verdict === "safe" ? "Kept" : "Dropped"} “${p.title}”`,
+                  detail: { done: p.done, total: p.total, safe: p.safe, verdict: p.verdict },
+                }),
+        },
         { channel, ctx: { userId: deps.userId, connectedAccountId, runId: s.runId } },
       );
       if (candidates.length > 0) {
@@ -121,7 +155,7 @@ export function makeNodes(deps: GraphDeps) {
           .values(candidates.map((c) => ({ ...c, runId: s.runId, publishedAt: new Date(c.publishedAt) })))
           .onConflictDoNothing();
       }
-      await deps.emit({ runId: s.runId, node: "scout", kind: "end", message: `${candidates.length} safe candidates` });
+      await deps.emit({ runId: s.runId, node: "scout", agent: "scout", kind: "end", message: `${candidates.length} safe topics ranked by viral score`, detail: { safe: candidates.length } });
       if (!s.selectedCandidateId) await openGate(deps, s.runId, "awaiting_pick", "pick", "Waiting for a topic pick");
       return { candidates, status: "awaiting_pick" };
     },
@@ -143,20 +177,48 @@ export function makeNodes(deps: GraphDeps) {
       if (!candidate) throw new Error("no selected candidate");
       const channel = await loadChannel(deps.db, s.channelId);
       const feedback = s.pendingFeedback ?? undefined;
+      await deps.emit({
+        runId: s.runId,
+        node: "creator",
+        agent: "writer",
+        kind: "start",
+        message: s.rewriteTarget ? `Rewriting one draft${feedback ? `: “${feedback}”` : ""}` : `Writing three comedic angles on “${candidate.title}”`,
+      });
+      const creatorDeps = {
+        llm: llmFor(s.runId, "creator"),
+        onEvent: (e: CreatorEvent) =>
+          e.type === "critique"
+            ? deps.emit({
+                runId: s.runId,
+                node: "creator",
+                agent: "critic",
+                kind: "end",
+                message: `Draft ${e.index + 1}: hook ${e.scores.hook} · jokes ${e.scores.jokeDensity} · clarity ${e.scores.clarity} · originality ${e.scores.originality} · risk ${e.scores.policyRisk}`,
+                detail: { index: e.index, scores: e.scores },
+              })
+            : deps.emit({
+                runId: s.runId,
+                node: "creator",
+                agent: "critic",
+                kind: "progress",
+                message: `Draft ${e.index + 1} is below the bar (${e.reasons.join(", ")}); sending it back to the writer`,
+                detail: { index: e.index, reasons: e.reasons },
+              }),
+      };
 
       let drafts: ContentDraft[];
       if (s.rewriteTarget) {
         const previous = s.drafts.find((d) => d.id === s.rewriteTarget);
         if (!previous) throw new Error(`draft ${s.rewriteTarget} not found`);
-        const [next] = await generateDrafts({ llm: deps.llm }, { candidate, channel, ...(feedback ? { feedback } : {}), only: { draftId: previous.id, previous } });
+        const [next] = await generateDrafts(creatorDeps, { candidate, channel, ...(feedback ? { feedback } : {}), only: { draftId: previous.id, previous } });
         drafts = s.drafts.map((d) => (d.id === previous.id ? next! : d));
         await saveDraftVersion(deps.db, s.runId, next!, "rewrite", feedback ?? null);
       } else {
-        drafts = await generateDrafts({ llm: deps.llm }, { candidate, channel, ...(feedback ? { feedback } : {}) });
+        drafts = await generateDrafts(creatorDeps, { candidate, channel, ...(feedback ? { feedback } : {}) });
         if (s.drafts.length > 0) await deps.db.delete(draftsTable).where(eq(draftsTable.runId, s.runId));
         for (const d of drafts) await saveDraftVersion(deps.db, s.runId, d, s.drafts.length > 0 ? "regenerate" : "generated", feedback ?? null);
       }
-      await deps.emit({ runId: s.runId, node: "creator", kind: "end", message: s.rewriteTarget ? "Rewrote 1 draft" : `Wrote ${drafts.length} drafts` });
+      await deps.emit({ runId: s.runId, node: "creator", agent: "writer", kind: "end", message: s.rewriteTarget ? "Rewrite ready" : `${drafts.length} drafts ready`, detail: { drafts: drafts.length } });
       await openGate(deps, s.runId, "awaiting_gate_a", "gateA", "Scripts waiting for approval");
       return { drafts, rewriteTarget: null, pendingFeedback: null, approvedDraftId: null };
     },
@@ -230,8 +292,10 @@ export function makeNodes(deps: GraphDeps) {
       const wordsPath = join(dir, `vo-${voKey}.json`);
       let words: WordTiming[];
       let durationSec: number;
+      await deps.emit({ runId: s.runId, node: "producer", agent: "voice", kind: "start", message: `Recording the ${draft.language === "ta" ? "Tamil" : "English"} voiceover (${text.split(/\s+/u).length} words)` });
       if ((await exists(audioPath)) && (await exists(wordsPath))) {
         ({ words, durationSec } = JSON.parse(await readFile(wordsPath, "utf8")) as { words: WordTiming[]; durationSec: number });
+        await deps.emit({ runId: s.runId, node: "producer", agent: "voice", kind: "end", message: `Reused the recorded voiceover (${durationSec.toFixed(1)} s)`, detail: { durationSec, words: words.length, cached: true } });
       } else {
         try {
           const vo = await synthesize(
@@ -241,10 +305,11 @@ export function makeNodes(deps: GraphDeps) {
           words = vo.words;
           durationSec = vo.durationSec;
           await writeFile(wordsPath, JSON.stringify({ words, durationSec }));
+          await deps.emit({ runId: s.runId, node: "producer", agent: "voice", kind: "end", message: `Voiceover recorded: ${durationSec.toFixed(1)} s, ${words.length} timed words`, detail: { durationSec, words: words.length } });
         } catch (err) {
           if (!(err instanceof VoiceoverTooLongError)) throw err;
           const feedback = `Voiceover was ${err.durationSec.toFixed(1)}s; trim to ≤ ${TRIM_TARGET_SEC} s.`;
-          await deps.emit({ runId: s.runId, node: "producer", kind: "error", message: feedback });
+          await deps.emit({ runId: s.runId, node: "producer", agent: "voice", kind: "error", message: feedback, detail: { durationSec: err.durationSec } });
           return {
             rewriteTarget: draft.id,
             pendingFeedback: feedback,
@@ -264,6 +329,7 @@ export function makeNodes(deps: GraphDeps) {
         punchlineTimesSec: punchlineTimes(draft, words),
       };
       const renderHash = await deps.render.hash(props);
+      await deps.emit({ runId: s.runId, node: "producer", agent: "render", kind: "start", message: `Rendering 1080×1920 with ${props.punchlineTimesSec.length} punchline pops`, detail: { progress: 0 } });
       const videoPath = join(dir, `short-${renderHash.slice(0, 12)}.mp4`);
       const thumbnailPath = join(dir, `thumb-${renderHash.slice(0, 12)}.png`);
 
@@ -280,7 +346,7 @@ export function makeNodes(deps: GraphDeps) {
           if (step === lastStep || step >= 4) return;
           lastStep = step;
           void deps.db.update(renderJobs).set({ progress: p }).where(eq(renderJobs.renderHash, renderHash));
-          void deps.emit({ runId: s.runId, node: "producer", kind: "tool", message: `render ${Math.round(p * 100)}%` });
+          void deps.emit({ runId: s.runId, node: "producer", agent: "render", kind: "progress", message: `Rendering frames ${Math.round(p * 100)}%`, detail: { progress: p } });
         });
         await deps.db.update(renderJobs).set({ videoPath, progress: 1 }).where(eq(renderJobs.renderHash, renderHash));
       }
@@ -292,7 +358,7 @@ export function makeNodes(deps: GraphDeps) {
         .update(renderJobs)
         .set({ status: "done", thumbnailPath, videoPath: finalVideo })
         .where(and(eq(renderJobs.renderHash, renderHash)));
-      await deps.emit({ runId: s.runId, node: "producer", kind: "end", message: `Rendered ${props.durationSec.toFixed(1)}s Short` });
+      await deps.emit({ runId: s.runId, node: "producer", agent: "render", kind: "end", message: `Rendered a ${props.durationSec.toFixed(1)} s Short and its thumbnail`, detail: { durationSec: props.durationSec, progress: 1 } });
       await openGate(deps, s.runId, "awaiting_gate_b", "gateB", "Video waiting for final approval");
       return {
         renderHash,
@@ -337,6 +403,8 @@ export function makeNodes(deps: GraphDeps) {
           userId: deps.userId,
           now: deps.now,
           ...(deps.toolDeps ? { toolDeps: deps.toolDeps } : {}),
+          onStep: (step, message, ok) =>
+            deps.emit({ runId: s.runId, node: "publisher", agent: "publisher", kind: ok ? "progress" : "error", message, detail: { step } }),
         },
         {
           runId: s.runId,
@@ -351,11 +419,11 @@ export function makeNodes(deps: GraphDeps) {
       if (uploadResult.pendingPublic) {
         const message = `Uploaded as private. YouTube didn't accept the AI-content label through the API: tick "Altered or synthetic content" in YouTube Studio, then confirm here to finish.`;
         await setStatus(deps, s.runId, "blocked", { error: message });
-        await deps.emit({ runId: s.runId, node: "publisher", kind: "gate", message });
+        await deps.emit({ runId: s.runId, node: "publisher", agent: "you", kind: "gate", message, detail: { gate: "disclosure" } });
         return { uploadResult, status: "blocked" };
       }
       await setStatus(deps, s.runId, "done");
-      await deps.emit({ runId: s.runId, node: "publisher", kind: "end", message: `Uploaded ${uploadResult.privacyStatus}: ${uploadResult.url}` });
+      await deps.emit({ runId: s.runId, node: "publisher", agent: "publisher", kind: "end", message: `Done: ${uploadResult.privacyStatus} on YouTube`, detail: { url: uploadResult.url, privacyStatus: uploadResult.privacyStatus } });
       return { uploadResult, status: "done" };
     },
   };

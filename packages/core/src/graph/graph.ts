@@ -4,10 +4,13 @@ import { eq } from "drizzle-orm";
 import { ChannelNotConnectedError } from "../agents/publisher";
 import { ChannelMismatchError } from "../composio";
 import type { GateADecision, GateBDecision, PickDecision } from "../schemas";
+import type { AgentId } from "./agents";
 import { makeNodes, type GraphDeps } from "./nodes";
 import { PipelineState, type PipelineUpdate, type PipelineValues } from "./state";
 
 type NodeFn = (s: PipelineValues) => Promise<PipelineUpdate>;
+
+const AGENT_OF_NODE: Record<string, AgentId> = { scout: "scout", pick: "you", creator: "writer", gateA: "you", producer: "render", gateB: "you", publisher: "publisher" };
 
 /** Marks the run failed (and emits) on a real error; interrupts pass through untouched. */
 function guarded(deps: GraphDeps, name: string, fn: NodeFn): NodeFn {
@@ -21,7 +24,7 @@ function guarded(deps: GraphDeps, name: string, fn: NodeFn): NodeFn {
       // A wrong or missing channel account can't be fixed by retrying: block until the Channels page is fixed.
       const blocked = err instanceof ChannelMismatchError || err instanceof ChannelNotConnectedError;
       await deps.db.update(runs).set({ status: blocked ? "blocked" : "failed", error: `${name}: ${message}` }).where(eq(runs.id, s.runId));
-      await deps.emit({ runId: s.runId, node: name, kind: "error", message, latencyMs: Date.now() - started });
+      await deps.emit({ runId: s.runId, node: name, agent: AGENT_OF_NODE[name] ?? "writer", kind: "error", message, latencyMs: Date.now() - started });
       throw err;
     }
   };

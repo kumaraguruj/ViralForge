@@ -205,13 +205,15 @@ export const activity = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     runId: uuid("run_id").references(() => runs.id, { onDelete: "cascade" }),
     node: text("node").notNull(),
-    kind: text("kind", { enum: ["start", "end", "tool", "error", "gate"] }).notNull(),
+    agent: text("agent"),
+    kind: text("kind", { enum: ["start", "progress", "end", "tool", "error", "gate"] }).notNull(),
     message: text("message").notNull(),
     latencyMs: integer("latency_ms"),
     costUsd: numeric("cost_usd", { precision: 10, scale: 6 }),
+    detail: jsonb("detail"),
     ...timestamps,
   },
-  (t) => [index("activity_created_idx").on(t.createdAt.desc())],
+  (t) => [index("activity_created_idx").on(t.createdAt.desc()), index("activity_run_created_idx").on(t.runId, t.createdAt)],
 );
 
 export const quotaUsage = pgTable(

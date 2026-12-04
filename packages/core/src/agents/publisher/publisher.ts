@@ -23,7 +23,11 @@ export type PublisherDeps = {
   now: () => Date;
   toolDeps?: RunToolDeps;
   quotaLimits?: { units: number; uploads: number };
+  /** Narration hook for the activity stream. */
+  onStep?: (step: PublishStep, message: string, ok: boolean) => Promise<void>;
 };
+
+export type PublishStep = "identity" | "uploaded" | "label" | "thumbnail" | "verified";
 
 export type PublishInput = {
   runId: string;
@@ -71,7 +75,8 @@ export async function publish(deps: PublisherDeps, input: PublishInput): Promise
   const ctx: ToolCtx = { userId: deps.userId, connectedAccountId: channel.composioConnectedAccountId, runId: input.runId };
   const now = deps.now();
 
-  await assertChannelIdentity(deps.composio, ctx, channel.youtubeChannelId, deps.toolDeps ?? {});
+  const identity = await assertChannelIdentity(deps.composio, ctx, channel.youtubeChannelId, deps.toolDeps ?? {});
+  await deps.onStep?.("identity", `Confirmed the account owns ${identity.title}`, true);
 
   const key = idempotencyKey(input.draft.id, input.renderHash);
   const [existing] = await deps.db.select().from(uploads).where(eq(uploads.idempotencyKey, key));
@@ -90,12 +95,14 @@ export async function publish(deps: PublisherDeps, input: PublishInput): Promise
       videoId = await uploadPrivate(deps, ctx, input);
       uploadsUsed = 1;
       await deps.db.update(uploads).set({ videoId }).where(eq(uploads.idempotencyKey, key));
+      await deps.onStep?.("uploaded", `Uploaded as private (${videoId})`, true);
     }
 
     const desired: { privacyStatus: "private" | "public"; publishAt?: string } =
       decision.type === "publishNow" ? { privacyStatus: "public" } : decision.type === "schedule" ? { privacyStatus: "private", publishAt: decision.publishAtUtc } : { privacyStatus: "private" };
     units += QUOTA_COSTS["videos.update"];
     const syntheticFlagSet = await setVideoStatus(deps.composio, ctx, videoId, desired, deps.toolDeps);
+    await deps.onStep?.("label", syntheticFlagSet ? "AI-content label set" : "YouTube rejected the AI-content label; keeping the video private", syntheticFlagSet);
     // Without the AI-content label nothing goes public: the video stays private until the user confirms
     // they ticked "Altered or synthetic content" in YouTube Studio (see completeDisclosure).
     const pendingPublic: UploadResult["pendingPublic"] =
@@ -103,10 +110,12 @@ export async function publish(deps: PublisherDeps, input: PublishInput): Promise
 
     units += QUOTA_COSTS["thumbnails.set"];
     const thumbnailSet = await setThumbnail(deps, ctx, videoId, input);
+    await deps.onStep?.("thumbnail", thumbnailSet ? "Custom thumbnail set" : "Thumbnail not set (channel needs phone verification or a public bucket)", thumbnailSet);
 
     units += QUOTA_COSTS["videos.list"];
     const details = await runTool(deps.composio, SLUGS.ytVideoDetails, { id: [videoId], parts: ["status", "snippet"] }, ctx, VideoDetails, deps.toolDeps);
     const privacyStatus = details.items[0]?.status?.privacyStatus ?? (syntheticFlagSet ? desired.privacyStatus : "private");
+    await deps.onStep?.("verified", `YouTube reports the video as ${privacyStatus}`, true);
 
     const result: UploadResult = {
       videoId,

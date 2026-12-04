@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ChannelRow } from "@viralforge/db";
 import { z } from "zod";
 import type { LlmPort } from "../../llm/port";
-import { Beat, ContentDraft, TonePreset, type Language, type TrendCandidate } from "../../schemas";
+import { Beat, ContentDraft, TonePreset, type DraftScores, type Language, type TrendCandidate } from "../../schemas";
 import { critique, failingScores } from "./critique";
 import { creatorSystemPrompt, toneLines, topicBlock } from "./prompts";
 
@@ -24,7 +24,10 @@ const ThreeDrafts = z.object({ drafts: z.array(GeneratedDraft).length(3) });
 
 export const WORDS_PER_SEC: Record<Language, number> = { ta: 2.4, en: 2.7 };
 
-export type CreatorDeps = { llm: LlmPort; newId?: () => string };
+export type CreatorEvent =
+  | { type: "critique"; index: number; scores: DraftScores }
+  | { type: "regenerating"; index: number; reasons: string[] };
+export type CreatorDeps = { llm: LlmPort; newId?: () => string; onEvent?: (e: CreatorEvent) => void | Promise<void> };
 export type CreatorInput = {
   candidate: TrendCandidate;
   channel: Pick<ChannelRow, "language" | "tonePresets" | "allowTanglish">;
@@ -84,12 +87,15 @@ async function critiqueAndMaybeRegenerate(
   input: CreatorInput,
   gen: GeneratedDraft,
   meta: { id: string; tone: TonePreset; language: Language; sourceUrl: string },
+  index: number,
 ): Promise<ContentDraft> {
   const sourceText = `${input.candidate.title} ${input.candidate.summary}`;
   let current = gen;
   let scores = await critique(deps.llm, current, sourceText);
+  await deps.onEvent?.({ type: "critique", index, scores });
   let fails = failingScores(scores);
   if (fails.length > 0) {
+    await deps.onEvent?.({ type: "regenerating", index, reasons: fails });
     current = await writeOne(
       deps.llm,
       input,
@@ -97,6 +103,7 @@ async function critiqueAndMaybeRegenerate(
       `A previous attempt scored low on: ${fails.join(", ")}. Write a stronger, more original version with a new angle.`,
     );
     scores = await critique(deps.llm, current, sourceText);
+    await deps.onEvent?.({ type: "critique", index, scores });
     fails = failingScores(scores);
   }
   const base = finalize(current, meta);
@@ -114,7 +121,7 @@ export async function generateDrafts(deps: CreatorDeps, input: CreatorInput): Pr
     const { previous, draftId } = input.only;
     const prev = previous.hook ? `Previous version to improve on (hook: "${previous.hook}", title: "${previous.title}").` : "";
     const gen = await writeOne(deps.llm, input, previous.tone, [prev, feedback].filter(Boolean).join("\n"));
-    return [await critiqueAndMaybeRegenerate(deps, input, gen, { id: draftId, tone: previous.tone, language, sourceUrl: input.candidate.sourceUrl })];
+    return [await critiqueAndMaybeRegenerate(deps, input, gen, { id: draftId, tone: previous.tone, language, sourceUrl: input.candidate.sourceUrl }, 0)];
   }
 
   const tones = tonesFor(input.channel);
@@ -129,7 +136,7 @@ export async function generateDrafts(deps: CreatorDeps, input: CreatorInput): Pr
   });
   const out: ContentDraft[] = [];
   for (const [i, gen] of value.drafts.entries()) {
-    out.push(await critiqueAndMaybeRegenerate(deps, input, gen, { id: newId(), tone: tones[i]!, language, sourceUrl: input.candidate.sourceUrl }));
+    out.push(await critiqueAndMaybeRegenerate(deps, input, gen, { id: newId(), tone: tones[i]!, language, sourceUrl: input.candidate.sourceUrl }, i));
   }
   return out;
 }
