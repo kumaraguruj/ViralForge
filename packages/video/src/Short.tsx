@@ -1,17 +1,23 @@
 import { AbsoluteFill, Audio, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { Captions, FONT_FAMILY } from "./captions";
+import { THEME } from "./theme";
 import type { ShortProps } from "./types";
 
 const POP_EMOJI = ["😂", "🤣", "💀", "🔥", "😭"];
 
+/** Deep indigo night with a slow-drifting saffron glow and a cool indigo counter-glow. */
 function Background() {
   const frame = useCurrentFrame();
-  const hue = interpolate(frame, [0, 900], [260, 330], { extrapolateRight: "extend" }) % 360;
   const drift = Math.sin(frame / 45) * 12;
+  const breathe = 0.85 + 0.15 * Math.sin(frame / 30);
   return (
     <AbsoluteFill
       style={{
-        background: `radial-gradient(circle at ${50 + drift}% ${35 - drift}%, hsl(${hue} 85% 55%) 0%, hsl(${(hue + 40) % 360} 70% 22%) 55%, #07060f 100%)`,
+        background: [
+          `radial-gradient(circle at ${50 + drift}% ${32 - drift}%, rgba(245, 158, 11, ${0.55 * breathe}) 0%, transparent 46%)`,
+          `radial-gradient(circle at ${20 - drift}% ${85 + drift / 2}%, ${THEME.indigoGlow} 0%, transparent 50%)`,
+          THEME.bg,
+        ].join(", "),
       }}
     />
   );
@@ -28,11 +34,11 @@ function OnScreenText({ beats }: { beats: ShortProps["beats"] }) {
     <div
       style={{
         position: "absolute", top: 300, left: 80, right: 80, textAlign: "center",
-        fontFamily: FONT_FAMILY, fontWeight: 800, fontSize: 72, color: "#0b0b14",
+        fontFamily: FONT_FAMILY, fontWeight: 800, fontSize: 72, color: THEME.brandInk,
         transform: `translateY(${interpolate(enter, [0, 1], [-40, 0])}px)`, opacity: enter,
       }}
     >
-      <span style={{ background: "linear-gradient(90deg,#a78bfa,#f472b6)", padding: "12px 28px", borderRadius: 24 }}>{beat.onScreenText}</span>
+      <span style={{ background: `linear-gradient(90deg,${THEME.brand},${THEME.brand2})`, padding: "12px 28px", borderRadius: 24 }}>{beat.onScreenText}</span>
     </div>
   );
 }
@@ -64,7 +70,7 @@ export function Short(props: ShortProps) {
   const { fps } = useVideoConfig();
   const zoom = useZoom(props.punchlineTimesSec);
   return (
-    <AbsoluteFill style={{ backgroundColor: "#07060f" }}>
+    <AbsoluteFill style={{ backgroundColor: THEME.bg }}>
       <AbsoluteFill style={{ transform: `scale(${zoom})` }}>
         <Background />
         <OnScreenText beats={props.beats} />

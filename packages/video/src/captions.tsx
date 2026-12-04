@@ -1,6 +1,7 @@
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { chunkWords } from "@viralforge/core/text/index";
 import type { WordTiming } from "@viralforge/core/text/index";
+import { THEME } from "./theme";
 
 export const FONT_FAMILY = "Noto Sans Tamil";
 
@@ -26,14 +27,14 @@ export function Captions({ words, style }: { words: WordTiming[]; style: "bold-p
           lineHeight: 1.25,
           color: "#ffffff",
           textShadow: "0 6px 0 rgba(0,0,0,0.85), 0 0 24px rgba(0,0,0,0.6)",
-          WebkitTextStroke: style === "bold-pop" ? "3px #0b0b14" : undefined,
+          WebkitTextStroke: style === "bold-pop" ? `3px ${THEME.bg}` : undefined,
           marginBottom: 120,
         }}
       >
         {chunk.words.map((w, i) => {
           const active = t >= w.startSec && t < w.endSec + 0.05;
           return (
-            <span key={`${w.text}-${i}`} style={{ color: active ? "#ffd84d" : "#ffffff", padding: "0 10px", display: "inline-block" }}>
+            <span key={`${w.text}-${i}`} style={{ color: active ? THEME.brand2 : "#ffffff", padding: "0 10px", display: "inline-block" }}>
               {w.text}
             </span>
           );
