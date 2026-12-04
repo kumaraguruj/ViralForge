@@ -146,7 +146,15 @@ export function buildTimeline(eventsOldestFirst: StreamEvent[]): { segments: Tim
   };
 }
 
-export type DirectorState = { state: "idle" | "conducting" | "waiting" | "done" | "error"; line: string | null; next: string | null; action: string | null; decisions: number };
+export type DirectorState = {
+  state: "idle" | "conducting" | "waiting" | "done" | "error";
+  line: string | null;
+  next: string | null;
+  action: string | null;
+  /** The task the Director gave the agent it dispatched, if any. */
+  brief: string | null;
+  decisions: number;
+};
 
 /** The conductor's view: its latest call, where it sent the run, and how many decisions it has made. */
 export function deriveDirector(status: RunStatus | null, events: StreamEvent[]): DirectorState {
@@ -159,6 +167,62 @@ export function deriveDirector(status: RunStatus | null, events: StreamEvent[]):
     line: last?.message ?? null,
     next: typeof last?.detail?.next === "string" ? last.detail.next : null,
     action: typeof last?.detail?.action === "string" ? last.detail.action : null,
+    brief: typeof last?.detail?.brief === "string" ? last.detail.brief : null,
     decisions: mine.length,
   };
+}
+
+export type SpokeId = "scout" | "writer" | "critic" | "voice" | "render" | "publisher" | "you";
+/** What a spoke from the Director carries right now: a brief going out, a finished exchange, or nothing. */
+export type SpokeLine = "out" | "done" | "idle" | "error";
+export type Spoke = { state: NodeState; line: SpokeLine; gate: "pick" | "A" | "B" | null };
+
+/** The crew around the Director, in pipeline order, with you as one spoke for all three approvals. */
+export const SPOKES: { id: SpokeId; agent: AgentId }[] = [
+  { id: "scout", agent: "scout" },
+  { id: "writer", agent: "writer" },
+  { id: "critic", agent: "critic" },
+  { id: "voice", agent: "voice" },
+  { id: "render", agent: "render" },
+  { id: "publisher", agent: "publisher" },
+  { id: "you", agent: "you" },
+];
+
+const lineOf = (state: NodeState): SpokeLine => (state === "working" || state === "waiting" ? "out" : state === "done" ? "done" : state === "error" ? "error" : "idle");
+
+/** Spoke states for the hub: every exchange runs between the Director and one agent (or you). */
+export function deriveSpokes(states: Record<NodeId, AgentState>): Record<SpokeId, Spoke> {
+  const out = {} as Record<SpokeId, Spoke>;
+  for (const { id } of SPOKES) {
+    if (id === "you") continue;
+    out[id] = { state: states[id].state, line: lineOf(states[id].state), gate: null };
+  }
+  const gates = [
+    { id: "pick", gate: "pick" },
+    { id: "gateA", gate: "A" },
+    { id: "gateB", gate: "B" },
+  ] as const;
+  const waiting = gates.find((g) => states[g.id].state === "waiting");
+  const state: NodeState = waiting ? "waiting" : gates.some((g) => states[g.id].state === "done") ? "done" : "idle";
+  out.you = { state, line: lineOf(state), gate: waiting?.gate ?? null };
+  return out;
+}
+
+export type DirectorCall = { key: string; from: string; next: string; action: string; line: string; to: string | null; brief: string | null };
+
+/** The Director's latest calls, newest first. */
+export function directorLog(events: StreamEvent[], limit: number): DirectorCall[] {
+  return events
+    .filter((e) => e.agent === "director" && e.detail && typeof e.detail.next === "string")
+    .sort((a, b) => time(b) - time(a))
+    .slice(0, limit)
+    .map((e, i) => ({
+      key: e.id ?? String(i),
+      from: String(e.detail!.from ?? ""),
+      next: String(e.detail!.next),
+      action: String(e.detail!.action ?? "route"),
+      line: e.message,
+      to: typeof e.detail!.to === "string" ? e.detail!.to : null,
+      brief: typeof e.detail!.brief === "string" ? e.detail!.brief : null,
+    }));
 }

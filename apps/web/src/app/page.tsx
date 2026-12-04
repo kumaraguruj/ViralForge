@@ -26,7 +26,7 @@ export default async function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Mission control</h1>
-          <p className="mt-1 max-w-2xl text-[var(--ink-soft)]">A Director and its six-agent crew turn what India is watching into Tamil comedy Shorts. They stop and wait for you twice before anything reaches YouTube.</p>
+          <p className="mt-1 max-w-2xl text-[var(--ink-soft)]">A Director runs a six-agent crew that turns what India is watching into Tamil comedy Shorts. Every agent works on the Director’s brief and reports back to it, and the run waits for you twice before anything reaches YouTube.</p>
         </div>
         <div className="flex items-center gap-3">
           <kbd className="hidden rounded-md border border-[var(--line)] px-2 py-1 font-mono text-xs text-[var(--ink-faint)] md:inline" title="Command palette">⌘K</kbd>

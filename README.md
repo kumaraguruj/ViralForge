@@ -6,8 +6,8 @@ This is **slice 1**: one complete path, from YouTube trending (India) to a priva
 
 ## The console
 
-**Mission control** shows the six agents (Scout, Writer, Critic, Voice, Render, Publisher) as live nodes, with your three approval gates between them:
-- **Graph:** packets flow along the wire toward whichever agent is working, and a spotlight underneath shows what it is doing right now.
+**Mission control** shows the **Director** at the hub, with one spoke to each of the six agents (Scout, Writer, Critic, Voice, Render, Publisher) and one to you:
+- **Hub:** agents never connect to each other. The only lit spoke is the exchange the Director is running right now, and beside the hub the Director shows its latest call, the brief it sent and its recent calls. A spotlight underneath shows what the active agent is doing.
 - **Thought stream:** each agent narrates its steps. You can expand any step to see its Composio and Claude calls, with latency, tokens and cost.
 - **Run timeline:** shows where the time and money went.
 - **Trends:** a radar that plots today's safe topics.
@@ -51,20 +51,35 @@ flowchart LR
 ```
 
 ```mermaid
-stateDiagram-v2
-  [*] --> scout
-  scout --> pick: candidates
-  pick --> creator: you pick a topic
-  creator --> gateA: 3 drafts (critiqued)
-  gateA --> creator: rewrite / regenerate all
-  gateA --> producer: approve (+ edits)
-  gateA --> [*]: reject
-  producer --> creator: voiceover > 60 s
-  producer --> gateB: MP4 + thumbnail
-  gateB --> creator: send back
-  gateB --> publisher: publish now / schedule / private
-  publisher --> [*]
+flowchart TB
+  D((Director))
+  START([start]) --> D
+  D <-->|brief / report| Scout
+  D <-->|brief / report| Writer
+  D <-->|brief / report| Critic
+  D <-->|brief / report| Voice
+  D <-->|brief / report| Render
+  D <-->|brief / report| Publisher
+  D <-->|opens gate / your decision| You["You: pick · gate A · gate B"]
+  D --> END([end])
 ```
+
+**The Director runs every exchange.** The graph is a hub and spoke: the run starts at the Director, every agent and gate reports only to the Director, and only the Director dispatches the next step. Each agent acts on a brief the Director wrote for it and refuses to run without one (`assertBrief`). No agent hands work to another or opens a gate. The Director's policy (`decideNext`) is deterministic and costs no LLM calls:
+
+| After | The Director |
+|---|---|
+| start | briefs the Scout |
+| Scout | opens your pick (rescans once if nothing safe came back, then stops the run) |
+| your pick | briefs the Writer for three angles |
+| Writer | briefs the Critic to score the drafts |
+| Critic | sends each draft below the bar back to the Writer once; if all three are still below it, asks for a fresh set once; then opens gate A |
+| gate A | briefs Voice on the approved draft, or the Writer with your rewrite feedback |
+| Voice | briefs Render, or sends a voiceover over the limit back to the Writer to trim |
+| Render | opens gate B |
+| gate B | briefs the Publisher, or the Writer with your send-back |
+| Publisher | finishes, or holds the run for your AI-label confirmation |
+
+A work step that fails once with a temporary error is retried once. The channel check, quota limits and guardrail violations are never retried. `assertTransition` locks the guardrails in code: you only see drafts the Critic scored, nothing is voiced or rendered without your gate A approval, and nothing is published without your gate B decision.
 
 `pick`, `gateA` and `gateB` are LangGraph `interrupt()`s persisted by the Postgres checkpointer, so a waiting run survives worker restarts. A failed step can be resumed from the run page.
 

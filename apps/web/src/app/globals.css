@@ -155,3 +155,10 @@ body {
   animation: vf-shimmer 1.4s ease-in-out infinite;
   border-radius: 0.5rem;
 }
+
+/* A brief travelling out along the Director's spoke to the agent it is working with. */
+@keyframes vf-spoke { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+.vf-spoke {
+  stroke-dasharray: 6 3;
+  animation: vf-spoke 0.8s linear infinite;
+}

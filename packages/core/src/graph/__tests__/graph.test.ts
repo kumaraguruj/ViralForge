@@ -148,7 +148,7 @@ describe("pipeline graph", () => {
     expect(job).toMatchObject({ status: "done" });
   });
 
-  it("routes a voiceover over 60 s back to the creator with trim feedback", async () => {
+  it("the Director sends a voiceover over 60 s back to the Writer with trim feedback, never to Render", async () => {
     let sec = 61.2;
     const { deps, render } = await makeDeps({ ttsSec: () => sec });
     const graph = buildGraph(deps, new MemorySaver());
@@ -261,7 +261,7 @@ describe("pipeline graph", () => {
     type E = { agent?: string; kind: string; message: string; detail?: Record<string, unknown> };
     const events = (emit.mock.calls as unknown as [E][]).map((c) => c[0]);
     const agents = [...new Set(events.map((e) => e.agent))];
-    expect(agents).toEqual(["scout", "director", "you", "writer", "critic", "voice", "render", "publisher"]);
+    expect(agents).toEqual(["director", "scout", "you", "writer", "critic", "voice", "render", "publisher"]);
     expect(events.find((e) => e.agent === "scout" && e.detail?.done === 1)).toMatchObject({ detail: { done: 1, total: 12 } });
     expect(events.filter((e) => e.agent === "critic" && e.kind === "end")).toHaveLength(3);
     expect(events.find((e) => e.agent === "voice" && e.kind === "end")).toMatchObject({ detail: { durationSec: 3 } });
@@ -300,7 +300,7 @@ describe("pipeline graph", () => {
     await saver2.end();
   });
 
-  it("after two crashes in the producer the run stops; Resume does not re-render an existing renderHash", async () => {
+  it("after two crashes in Render the run stops; Resume does not re-render an existing renderHash", async () => {
     const { deps, render } = await makeDeps();
     render.thumbnail.mockRejectedValueOnce(new Error("chrome crashed")).mockRejectedValueOnce(new Error("chrome crashed again"));
     const graph = buildGraph(deps, new MemorySaver());
@@ -324,7 +324,7 @@ describe("pipeline graph", () => {
     await resumeRun(graph, runId, { type: "approve", draftId: d.id });
     expect((await runSnapshot(graph, runId)).gate).toBe("B");
     const decisions = (emit.mock.calls as unknown as [{ agent?: string; detail?: Record<string, unknown> }][]).map((c) => c[0]).filter((e) => e.agent === "director");
-    expect(decisions.some((e) => e.detail?.action === "retry" && e.detail?.next === "producer")).toBe(true);
+    expect(decisions.some((e) => e.detail?.action === "retry" && e.detail?.next === "render")).toBe(true);
   });
 
   it("the Director asks for a fresh set of drafts once when every draft is below the bar", async () => {
@@ -358,4 +358,61 @@ describe("pipeline graph", () => {
     expect(run).toMatchObject({ status: "failed", error: expect.stringMatching(/no safe trending topics/i) });
   });
 
+  it("is a hub and spoke: the Director starts the run and every agent and gate connects only to the Director", () => {
+    const graph = buildGraph({} as GraphDeps, new MemorySaver());
+    const edges = graph.getGraph().edges.map((e) => [e.source, e.target]);
+    const agents = ["scout", "pick", "writer", "critic", "gateA", "voice", "render", "gateB", "publisher"];
+    expect(edges).toContainEqual(["__start__", "director"]);
+    for (const [from, to] of edges) {
+      if (agents.includes(from!)) expect(to).toBe("director");
+      if (from === "__start__") expect(to).toBe("director");
+    }
+    expect(edges.filter(([from]) => from === "director").map(([, to]) => to).sort()).toEqual([...agents, "__end__"].sort());
+  });
+
+  it("every agent is dispatched by the Director with a brief, and reports straight back", async () => {
+    const { deps, emit } = await makeDeps();
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    const d = (await runSnapshot(graph, runId)).values.drafts[0]!;
+    await resumeRun(graph, runId, { type: "approve", draftId: d.id });
+    await resumeRun(graph, runId, { type: "private", meta });
+    type E = { agent?: string; kind: string; detail?: Record<string, unknown> };
+    const events = (emit.mock.calls as unknown as [E][]).map((c) => c[0]).filter((e) => e.kind !== "tool");
+    // Each agent's first event comes right after a Director decision that named it.
+    for (const agent of ["scout", "writer", "critic", "voice", "render", "publisher"]) {
+      const i = events.findIndex((e) => e.agent === agent);
+      const prev = events.slice(0, i).filter((e) => e.agent === "director").at(-1);
+      expect(prev?.detail).toMatchObject({ next: agent, to: agent, brief: expect.any(String) });
+    }
+    expect(events[0]).toMatchObject({ agent: "director", detail: { from: "start", next: "scout" } });
+  });
+
+  it("the Critic reports a weak draft; the Director, not the Critic, sends it back to the Writer once", async () => {
+    const { deps, emit } = await makeDeps();
+    const inner = deps.llm;
+    let critiques = 0;
+    let rewrites = 0;
+    deps.llm = {
+      async structured(args) {
+        if (args.toolName === "write_draft") rewrites += 1;
+        if (args.toolName === "critique_draft" && ++critiques === 1) return { value: args.schema.parse({ hook: 3, jokeDensity: 7, clarity: 8, originality: 8, policyRisk: 1 }), inputTokens: 0, outputTokens: 0, costUsd: 0 };
+        return inner.structured(args);
+      },
+    };
+    const graph = buildGraph(deps, new MemorySaver());
+    const { runId, channel } = await newRun();
+    await toGateA(graph, runId, channel.id);
+    expect(rewrites).toBe(1);
+    expect(critiques).toBe(4);
+    const snap = await runSnapshot(graph, runId);
+    expect(snap.gate).toBe("A");
+    expect(snap.values.drafts).toHaveLength(3);
+    expect(snap.values.drafts[0]!.riskNotes.some((n) => n.startsWith("Below threshold"))).toBe(false);
+    type E = { agent?: string; kind: string; message: string; detail?: Record<string, unknown> };
+    const events = (emit.mock.calls as unknown as [E][]).map((c) => c[0]);
+    expect(events.some((e) => e.agent === "director" && e.detail?.action === "redo" && e.detail?.next === "writer")).toBe(true);
+    expect(events.filter((e) => e.agent === "critic").every((e) => !/writer/i.test(e.message))).toBe(true);
+  });
 });

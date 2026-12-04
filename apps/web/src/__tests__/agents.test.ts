@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTimeline, deriveAgentStates, deriveDirector, groupStream, type StreamEvent } from "../lib/agents";
+import { buildTimeline, deriveAgentStates, deriveDirector, deriveSpokes, directorLog, groupStream, SPOKES, type StreamEvent } from "../lib/agents";
 
 const t0 = Date.parse("2026-12-03T10:00:00Z");
 let n = 0;
@@ -90,9 +90,9 @@ describe("deriveDirector", () => {
   it("shows the latest decision, where it sent the run, and how many calls it has made", () => {
     const events = [
       ev("director", "end", "10 safe topics found. Your pick.", 1, { detail: { from: "scout", next: "pick", action: "route" } }),
-      ev("director", "end", "Topic picked. Writer, you're up.", 5, { detail: { from: "pick", next: "creator", action: "route" } }),
+      ev("director", "end", "Topic picked. Writer, you're up.", 5, { detail: { from: "pick", next: "writer", action: "route", to: "writer", brief: "Write three drafts on the picked topic." } }),
     ];
-    expect(deriveDirector("drafting", events)).toMatchObject({ state: "conducting", line: "Topic picked. Writer, you're up.", next: "creator", decisions: 2 });
+    expect(deriveDirector("drafting", events)).toMatchObject({ state: "conducting", line: "Topic picked. Writer, you're up.", next: "writer", decisions: 2, brief: "Write three drafts on the picked topic." });
   });
   it("is waiting on you at a gate, done when the run is done, and idle with no run", () => {
     expect(deriveDirector("awaiting_gate_a", []).state).toBe("waiting");
@@ -106,5 +106,37 @@ describe("buildTimeline without the Director", () => {
   it("leaves the Director's instant decisions out of the per-agent bars", () => {
     const tl = buildTimeline([ev("scout", "start", "a", 0), ev("director", "end", "route", 1), ev("scout", "end", "b", 2)]);
     expect(tl.segments.map((s) => s.agent)).toEqual(["scout"]);
+  });
+});
+
+describe("hub and spokes", () => {
+  it("has one spoke per agent and one for you, all from the Director", () => {
+    expect(SPOKES.map((s) => s.id)).toEqual(["scout", "writer", "critic", "voice", "render", "publisher", "you"]);
+  });
+
+  it("puts the brief on the spoke of the agent the Director is talking to; the rest are quiet", () => {
+    const s = deriveSpokes(deriveAgentStates("drafting", [ev("writer", "start", "Writing", 1)]));
+    expect(s.writer).toMatchObject({ state: "working", line: "out" });
+    expect(s.scout).toMatchObject({ state: "done", line: "done" });
+    expect(s.critic).toMatchObject({ state: "idle", line: "idle" });
+    expect(s.you).toMatchObject({ state: "done", gate: null });
+  });
+
+  it("folds your three approvals into one spoke that names the one waiting", () => {
+    const s = deriveSpokes(deriveAgentStates("awaiting_gate_b", []));
+    expect(s.you).toMatchObject({ state: "waiting", gate: "B", line: "out" });
+    expect(deriveSpokes(deriveAgentStates("scouting", [])).you).toMatchObject({ state: "idle", gate: null });
+  });
+
+  it("lists the Director's recent calls newest first, with who it briefed", () => {
+    const events = [
+      ev("director", "end", "Starting the run.", 0, { detail: { from: "start", next: "scout", action: "route", to: "scout", brief: "Scan" } }),
+      ev("scout", "end", "10 safe", 1),
+      ev("director", "end", "Your pick.", 2, { detail: { from: "scout", next: "pick", action: "route" } }),
+    ];
+    expect(directorLog(events, 5).map((d) => [d.from, d.next, d.line])).toEqual([
+      ["scout", "pick", "Your pick."],
+      ["start", "scout", "Starting the run."],
+    ]);
   });
 });

@@ -30,8 +30,8 @@ test("trigger run → approve draft 2 with an edit → approve video → mocked 
 
   // Send the top candidate from the Trends page.
   await page.getByRole("link", { name: "Trends" }).first().click();
-  await page.getByRole("button", { name: "Send to Creator" }).first().click();
-  await expect(page.getByText("Topic sent to the writer")).toBeVisible();
+  await page.getByRole("button", { name: "Pick this topic", exact: true }).first().click();
+  await expect(page.getByText("Topic picked. The Director is briefing the Writer")).toBeVisible();
 
   // Gate A: three drafts; select 2, edit its title, approve with the keyboard.
   await page.goto(runUrl);

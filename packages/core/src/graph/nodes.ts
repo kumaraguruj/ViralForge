@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { interrupt } from "@langchain/langgraph";
 import { channels, drafts as draftsTable, draftVersions, renderJobs, runs, trendCandidates, type ChannelRow, type Db } from "@viralforge/db";
 import { and, eq, max } from "drizzle-orm";
-import { generateDrafts, type CreatorEvent } from "../agents/creator";
+import { rewriteDraft, scoreDraft, writeDrafts } from "../agents/creator";
 import { synthesize, VoiceoverTooLongError, type BlobStore } from "../agents/producer";
 import { publish } from "../agents/publisher";
 import { runScout } from "../agents/scout";
@@ -13,10 +13,11 @@ import type { LlmPort } from "../llm";
 import { ContentDraft, GateADecision, GateBDecision, PickDecision, type Beat, type RewriteEntry, type RunStatus } from "../schemas";
 import type { WordTiming } from "../text";
 import { meteredLlm } from "./agents";
+import { assertBrief, TRIM_TARGET_SEC } from "./director";
 import type { Emit } from "./events";
 import type { PipelineUpdate, PipelineValues } from "./state";
 
-/** Video props the producer hands to the renderer (structurally equal to @viralforge/video's ShortProps). */
+/** Video props Render hands to the renderer (structurally equal to @viralforge/video's ShortProps). */
 export type RenderProps = {
   audioSrc: string;
   words: WordTiming[];
@@ -47,7 +48,7 @@ export type GraphDeps = {
   toolDeps?: RunToolDeps;
 };
 
-export const TRIM_TARGET_SEC = 55;
+export { TRIM_TARGET_SEC };
 const TAIL_SEC = 0.6;
 
 export async function setStatus(deps: GraphDeps, runId: string, status: RunStatus, extra: Partial<typeof runs.$inferInsert> = {}): Promise<void> {
@@ -55,8 +56,8 @@ export async function setStatus(deps: GraphDeps, runId: string, status: RunStatu
 }
 
 /**
- * The step before a gate opens it (status + one activity event). Gate nodes never touch status themselves:
- * LangGraph re-runs a gate node on resume, and by then the web app has already claimed the gate.
+ * The Director opens a gate (status + one activity event) before routing into it. Gate nodes never touch
+ * status themselves: LangGraph re-runs a gate node on resume, and by then the web app has already claimed it.
  */
 export async function openGate(deps: GraphDeps, runId: string, status: "awaiting_pick" | "awaiting_gate_a" | "awaiting_gate_b", node: string, message: string): Promise<void> {
   await setStatus(deps, runId, status);
@@ -87,7 +88,7 @@ async function loadChannel(db: Db, id: string): Promise<ChannelRow> {
 const exists = (p: string) => access(p).then(() => true, () => false);
 const runDir = (deps: GraphDeps, runId: string) => join(deps.dataDir, "runs", runId);
 
-function entry(draftId: string | null, feedback: string, source: RewriteEntry["source"], now: Date): RewriteEntry {
+export function entry(draftId: string | null, feedback: string, source: RewriteEntry["source"], now: Date): RewriteEntry {
   return { draftId, feedback, source, at: now.toISOString() };
 }
 
@@ -123,8 +124,8 @@ export function makeNodes(deps: GraphDeps) {
 
   return {
     async scout(s: PipelineValues): Promise<PipelineUpdate> {
+      assertBrief("scout", s.brief);
       if (s.candidates.length > 0) return {};
-      await setStatus(deps, s.runId, "scouting");
       const channel = await loadChannel(deps.db, s.channelId);
       const connectedAccountId = channel.composioConnectedAccountId ?? deps.youtubeReadAccountId;
       if (!connectedAccountId) throw new Error("No YouTube account for trending reads: set the channel's account or YOUTUBE_READ_CONNECTED_ACCOUNT_ID");
@@ -156,7 +157,7 @@ export function makeNodes(deps: GraphDeps) {
           .onConflictDoNothing();
       }
       await deps.emit({ runId: s.runId, node: "scout", agent: "scout", kind: "end", message: `${candidates.length} safe topics ranked by viral score`, detail: { safe: candidates.length } });
-      return { candidates, status: "awaiting_pick" };
+      return { candidates };
     },
 
     async pick(s: PipelineValues): Promise<PipelineUpdate> {
@@ -166,59 +167,71 @@ export function makeNodes(deps: GraphDeps) {
         await reopenGate(deps, s.runId, "awaiting_pick", "pick", "That topic isn't part of this run.");
         return { route: "pick" };
       }
-      await setStatus(deps, s.runId, "drafting", { selectedCandidateId: parsed.data.candidateId });
-      return { selectedCandidateId: parsed.data.candidateId, route: "creator" };
+      await deps.db.update(runs).set({ selectedCandidateId: parsed.data.candidateId }).where(eq(runs.id, s.runId));
+      return { selectedCandidateId: parsed.data.candidateId, route: "writer" };
     },
 
-    async creator(s: PipelineValues): Promise<PipelineUpdate> {
-      await setStatus(deps, s.runId, "drafting");
+    /** The Writer: writes what the Director's brief asks for and hands it back unscored. */
+    async writer(s: PipelineValues): Promise<PipelineUpdate> {
+      const { writer: task } = assertBrief("writer", s.brief);
+      if (!task) throw new Error("the Writer's brief has no task");
       const candidate = s.candidates.find((c) => c.id === s.selectedCandidateId);
       if (!candidate) throw new Error("no selected candidate");
       const channel = await loadChannel(deps.db, s.channelId);
-      const feedback = s.pendingFeedback ?? undefined;
-      await deps.emit({
-        runId: s.runId,
-        node: "creator",
-        agent: "writer",
-        kind: "start",
-        message: s.rewriteTarget ? `Rewriting one draft${feedback ? `: “${feedback}”` : ""}` : `Writing three comedic angles on “${candidate.title}”`,
-      });
-      const creatorDeps = {
-        llm: llmFor(s.runId, "creator"),
-        onEvent: (e: CreatorEvent) =>
-          e.type === "critique"
-            ? deps.emit({
-                runId: s.runId,
-                node: "creator",
-                agent: "critic",
-                kind: "end",
-                message: `Draft ${e.index + 1}: hook ${e.scores.hook} · jokes ${e.scores.jokeDensity} · clarity ${e.scores.clarity} · originality ${e.scores.originality} · risk ${e.scores.policyRisk}`,
-                detail: { index: e.index, scores: e.scores },
-              })
-            : deps.emit({
-                runId: s.runId,
-                node: "creator",
-                agent: "critic",
-                kind: "progress",
-                message: `Draft ${e.index + 1} is below the bar (${e.reasons.join(", ")}); sending it back to the writer`,
-                detail: { index: e.index, reasons: e.reasons },
-              }),
-      };
-
-      let drafts: ContentDraft[];
-      if (s.rewriteTarget) {
-        const previous = s.drafts.find((d) => d.id === s.rewriteTarget);
-        if (!previous) throw new Error(`draft ${s.rewriteTarget} not found`);
-        const [next] = await generateDrafts(creatorDeps, { candidate, channel, ...(feedback ? { feedback } : {}), only: { draftId: previous.id, previous } });
-        drafts = s.drafts.map((d) => (d.id === previous.id ? next! : d));
-        await saveDraftVersion(deps.db, s.runId, next!, "rewrite", feedback ?? null);
-      } else {
-        drafts = await generateDrafts(creatorDeps, { candidate, channel, ...(feedback ? { feedback } : {}) });
-        if (s.drafts.length > 0) await deps.db.delete(draftsTable).where(eq(draftsTable.runId, s.runId));
-        for (const d of drafts) await saveDraftVersion(deps.db, s.runId, d, s.drafts.length > 0 ? "regenerate" : "generated", feedback ?? null);
+      const llm = llmFor(s.runId, "writer");
+      if (task.mode === "fresh") {
+        await deps.emit({ runId: s.runId, node: "writer", agent: "writer", kind: "start", message: `Writing three comedic angles on “${candidate.title}”${task.feedback ? ` with feedback: “${task.feedback}”` : ""}` });
+        const drafts = await writeDrafts({ llm }, { candidate, channel, feedback: task.feedback });
+        const reason = s.drafts.length > 0 ? "regenerate" : "generated";
+        await deps.emit({ runId: s.runId, node: "writer", agent: "writer", kind: "end", message: `${drafts.length} drafts written`, detail: { drafts: drafts.length } });
+        return { written: drafts.map((draft) => ({ draft, reason, feedback: task.feedback })) };
       }
-      await deps.emit({ runId: s.runId, node: "creator", agent: "writer", kind: "end", message: s.rewriteTarget ? "Rewrite ready" : `${drafts.length} drafts ready`, detail: { drafts: drafts.length } });
-      return { drafts, rewriteTarget: null, pendingFeedback: null, approvedDraftId: null };
+      const label = (id: string) => `draft ${s.drafts.findIndex((d) => d.id === id) + 1}`;
+      await deps.emit({ runId: s.runId, node: "writer", agent: "writer", kind: "start", message: `Rewriting ${task.items.map((i) => label(i.draftId)).join(", ")}${task.items.length === 1 && task.items[0]!.feedback ? `: “${task.items[0]!.feedback}”` : ""}` });
+      const written: PipelineValues["written"] = [];
+      for (const item of task.items) {
+        const previous = s.drafts.find((d) => d.id === item.draftId);
+        if (!previous) throw new Error(`draft ${item.draftId} not found`);
+        written.push({ draft: await rewriteDraft({ llm }, { candidate, channel, previous, instruction: item.instruction }), reason: item.reason, feedback: item.feedback });
+      }
+      await deps.emit({ runId: s.runId, node: "writer", agent: "writer", kind: "end", message: written.length === 1 ? "Rewrite ready" : `${written.length} rewrites ready`, detail: { drafts: written.length } });
+      return { written };
+    },
+
+    /** The Critic: scores what the Writer handed in and reports what missed the bar. It never sends work back itself. */
+    async critic(s: PipelineValues): Promise<PipelineUpdate> {
+      assertBrief("critic", s.brief);
+      if (s.written.length === 0) throw new Error("the Critic has no drafts to score");
+      const candidate = s.candidates.find((c) => c.id === s.selectedCandidateId);
+      if (!candidate) throw new Error("no selected candidate");
+      const llm = llmFor(s.runId, "critic");
+      // A fresh set replaces the drafts; rewrites replace their own draft in place.
+      const freshSet = !s.written.some((w) => s.drafts.some((d) => d.id === w.draft.id));
+      let drafts = freshSet ? s.written.map(() => null as ContentDraft | null) : [...s.drafts];
+      await deps.emit({ runId: s.runId, node: "critic", agent: "critic", kind: "start", message: `Scoring ${s.written.length} ${s.written.length === 1 ? "draft" : "drafts"}` });
+      if (freshSet && s.drafts.length > 0) await deps.db.delete(draftsTable).where(eq(draftsTable.runId, s.runId));
+      const critique: PipelineValues["critique"] = [];
+      for (const [i, w] of s.written.entries()) {
+        const { draft, fails } = await scoreDraft(llm, w.draft, candidate);
+        const index = freshSet ? i : drafts.findIndex((d) => d?.id === draft.id);
+        drafts[index] = draft;
+        const sc = draft.scores;
+        await deps.emit({
+          runId: s.runId,
+          node: "critic",
+          agent: "critic",
+          kind: "end",
+          message: `Draft ${index + 1}: hook ${sc.hook} · jokes ${sc.jokeDensity} · clarity ${sc.clarity} · originality ${sc.originality} · risk ${sc.policyRisk}`,
+          detail: { index, scores: sc },
+        });
+        if (fails.length > 0) {
+          await deps.emit({ runId: s.runId, node: "critic", agent: "critic", kind: "progress", message: `Draft ${index + 1} is below the bar (${fails.join(", ")})`, detail: { index, reasons: fails } });
+        }
+        critique.push({ draftId: draft.id, fails });
+        await saveDraftVersion(deps.db, s.runId, draft, w.reason, w.feedback);
+      }
+      drafts = drafts.filter(Boolean);
+      return { drafts: drafts as ContentDraft[], written: [], critique };
     },
 
     async gateA(s: PipelineValues): Promise<PipelineUpdate> {
@@ -250,22 +263,22 @@ export function makeNodes(deps: GraphDeps) {
           const target = s.drafts.find((d) => d.id === draftId)!;
           const final = edited ?? target;
           if (final !== target) await saveDraftVersion(deps.db, s.runId, final, "edit", null);
-          await setStatus(deps, s.runId, "producing", { approvedDraftId: final.id });
-          return { approvedDraftId: final.id, drafts: s.drafts.map((d) => (d.id === final.id ? final : d)), route: "producer" };
+          await deps.db.update(runs).set({ approvedDraftId: final.id }).where(eq(runs.id, s.runId));
+          return { approvedDraftId: final.id, drafts: s.drafts.map((d) => (d.id === final.id ? final : d)), route: "voice" };
         }
         case "rewrite":
           return {
             rewriteTarget: decision.draftId,
             pendingFeedback: decision.feedback,
             rewriteHistory: [...s.rewriteHistory, entry(decision.draftId, decision.feedback, "gateA", now)],
-            route: "creator",
+            route: "writer",
           };
         case "regenerateAll":
           return {
             rewriteTarget: null,
             pendingFeedback: decision.feedback ?? null,
             rewriteHistory: [...s.rewriteHistory, entry(null, decision.feedback ?? "regenerate all", "gateA", now)],
-            route: "creator",
+            route: "writer",
           };
         case "reject":
           await setStatus(deps, s.runId, "rejected", { error: decision.reason ?? null });
@@ -273,9 +286,10 @@ export function makeNodes(deps: GraphDeps) {
       }
     },
 
-    async producer(s: PipelineValues): Promise<PipelineUpdate> {
-      await setStatus(deps, s.runId, "producing");
-      const draft = s.drafts.find((d) => d.id === s.approvedDraftId);
+    /** Voice: records the approved script. A take that runs long is reported, not sent anywhere. */
+    async voice(s: PipelineValues): Promise<PipelineUpdate> {
+      const b = assertBrief("voice", s.brief);
+      const draft = s.drafts.find((d) => d.id === (b.draftId ?? s.approvedDraftId));
       if (!draft) throw new Error("no approved draft");
       const channel = await loadChannel(deps.db, s.channelId);
       const voiceId = channel.voiceId || deps.defaultVoiceId;
@@ -290,10 +304,10 @@ export function makeNodes(deps: GraphDeps) {
       const wordsPath = join(dir, `vo-${voKey}.json`);
       let words: WordTiming[];
       let durationSec: number;
-      await deps.emit({ runId: s.runId, node: "producer", agent: "voice", kind: "start", message: `Recording the ${draft.language === "ta" ? "Tamil" : "English"} voiceover (${text.split(/\s+/u).length} words)` });
+      await deps.emit({ runId: s.runId, node: "voice", agent: "voice", kind: "start", message: `Recording the ${draft.language === "ta" ? "Tamil" : "English"} voiceover (${text.split(/\s+/u).length} words)` });
       if ((await exists(audioPath)) && (await exists(wordsPath))) {
         ({ words, durationSec } = JSON.parse(await readFile(wordsPath, "utf8")) as { words: WordTiming[]; durationSec: number });
-        await deps.emit({ runId: s.runId, node: "producer", agent: "voice", kind: "end", message: `Reused the recorded voiceover (${durationSec.toFixed(1)} s)`, detail: { durationSec, words: words.length, cached: true } });
+        await deps.emit({ runId: s.runId, node: "voice", agent: "voice", kind: "end", message: `Reused the recorded voiceover (${durationSec.toFixed(1)} s)`, detail: { durationSec, words: words.length, cached: true } });
       } else {
         try {
           const vo = await synthesize(
@@ -303,21 +317,26 @@ export function makeNodes(deps: GraphDeps) {
           words = vo.words;
           durationSec = vo.durationSec;
           await writeFile(wordsPath, JSON.stringify({ words, durationSec }));
-          await deps.emit({ runId: s.runId, node: "producer", agent: "voice", kind: "end", message: `Voiceover recorded: ${durationSec.toFixed(1)} s, ${words.length} timed words`, detail: { durationSec, words: words.length } });
+          await deps.emit({ runId: s.runId, node: "voice", agent: "voice", kind: "end", message: `Voiceover recorded: ${durationSec.toFixed(1)} s, ${words.length} timed words`, detail: { durationSec, words: words.length } });
         } catch (err) {
           if (!(err instanceof VoiceoverTooLongError)) throw err;
-          const feedback = `Voiceover was ${err.durationSec.toFixed(1)}s; trim to ≤ ${TRIM_TARGET_SEC} s.`;
-          await deps.emit({ runId: s.runId, node: "producer", agent: "voice", kind: "error", message: feedback, detail: { durationSec: err.durationSec } });
-          return {
-            rewriteTarget: draft.id,
-            pendingFeedback: feedback,
-            approvedDraftId: null,
-            rewriteHistory: [...s.rewriteHistory, entry(draft.id, feedback, "producer", deps.now())],
-            route: "creator",
-          };
+          await deps.emit({ runId: s.runId, node: "voice", agent: "voice", kind: "end", message: `The voiceover ran ${err.durationSec.toFixed(1)} s, over the ${TRIM_TARGET_SEC} s target`, detail: { durationSec: err.durationSec, tooLong: true } });
+          return { voiceover: null, voiceTooLong: { draftId: draft.id, durationSec: err.durationSec } };
         }
       }
 
+      return { voiceover: { audioPath, words, durationSec }, voiceTooLong: null };
+    },
+
+    /** Render: builds the Short and its thumbnail from the Voice agent's recording. */
+    async render(s: PipelineValues): Promise<PipelineUpdate> {
+      assertBrief("render", s.brief);
+      const draft = s.drafts.find((d) => d.id === s.approvedDraftId);
+      if (!draft) throw new Error("no approved draft");
+      if (!s.voiceover) throw new Error("Render has no voiceover to work from");
+      const { audioPath, words, durationSec } = s.voiceover;
+      const dir = runDir(deps, s.runId);
+      await mkdir(dir, { recursive: true });
       const props: RenderProps = {
         audioSrc: audioPath,
         words,
@@ -327,7 +346,7 @@ export function makeNodes(deps: GraphDeps) {
         punchlineTimesSec: punchlineTimes(draft, words),
       };
       const renderHash = await deps.render.hash(props);
-      await deps.emit({ runId: s.runId, node: "producer", agent: "render", kind: "start", message: `Rendering 1080×1920 with ${props.punchlineTimesSec.length} punchline pops`, detail: { progress: 0 } });
+      await deps.emit({ runId: s.runId, node: "render", agent: "render", kind: "start", message: `Rendering 1080×1920 with ${props.punchlineTimesSec.length} punchline pops`, detail: { progress: 0 } });
       const videoPath = join(dir, `short-${renderHash.slice(0, 12)}.mp4`);
       const thumbnailPath = join(dir, `thumb-${renderHash.slice(0, 12)}.png`);
 
@@ -344,7 +363,7 @@ export function makeNodes(deps: GraphDeps) {
           if (step === lastStep || step >= 4) return;
           lastStep = step;
           void deps.db.update(renderJobs).set({ progress: p }).where(eq(renderJobs.renderHash, renderHash));
-          void deps.emit({ runId: s.runId, node: "producer", agent: "render", kind: "progress", message: `Rendering frames ${Math.round(p * 100)}%`, detail: { progress: p } });
+          void deps.emit({ runId: s.runId, node: "render", agent: "render", kind: "progress", message: `Rendering frames ${Math.round(p * 100)}%`, detail: { progress: p } });
         });
         await deps.db.update(renderJobs).set({ videoPath, progress: 1 }).where(eq(renderJobs.renderHash, renderHash));
       }
@@ -356,12 +375,11 @@ export function makeNodes(deps: GraphDeps) {
         .update(renderJobs)
         .set({ status: "done", thumbnailPath, videoPath: finalVideo })
         .where(and(eq(renderJobs.renderHash, renderHash)));
-      await deps.emit({ runId: s.runId, node: "producer", agent: "render", kind: "end", message: `Rendered a ${props.durationSec.toFixed(1)} s Short and its thumbnail`, detail: { durationSec: props.durationSec, progress: 1 } });
+      await deps.emit({ runId: s.runId, node: "render", agent: "render", kind: "end", message: `Rendered a ${props.durationSec.toFixed(1)} s Short and its thumbnail`, detail: { durationSec: props.durationSec, progress: 1 } });
       return {
         renderHash,
         renderJob: { renderHash, status: "done", progress: 1 },
         videoAsset: { videoPath: finalVideo, thumbnailPath, audioPath, durationSec },
-        route: "gateB",
       };
     },
 
@@ -381,14 +399,14 @@ export function makeNodes(deps: GraphDeps) {
           pendingFeedback: decision.feedback,
           approvedDraftId: null,
           rewriteHistory: [...s.rewriteHistory, entry(s.approvedDraftId, decision.feedback, "gateB", deps.now())],
-          route: "creator",
+          route: "writer",
         };
       }
       return { publishDecision: decision, route: "publisher" };
     },
 
     async publisher(s: PipelineValues): Promise<PipelineUpdate> {
-      await setStatus(deps, s.runId, "publishing");
+      assertBrief("publisher", s.brief);
       const draft = s.drafts.find((d) => d.id === s.approvedDraftId);
       if (!draft || !s.videoAsset || !s.renderHash || !s.publishDecision) throw new Error("publisher is missing its inputs");
       const channel = await loadChannel(deps.db, s.channelId);
@@ -413,15 +431,10 @@ export function makeNodes(deps: GraphDeps) {
           decision: s.publishDecision,
         },
       );
-      if (uploadResult.pendingPublic) {
-        const message = `Uploaded as private. YouTube didn't accept the AI-content label through the API: tick "Altered or synthetic content" in YouTube Studio, then confirm here to finish.`;
-        await setStatus(deps, s.runId, "blocked", { error: message });
-        await deps.emit({ runId: s.runId, node: "publisher", agent: "you", kind: "gate", message, detail: { gate: "disclosure" } });
-        return { uploadResult, status: "blocked" };
+      if (!uploadResult.pendingPublic) {
+        await deps.emit({ runId: s.runId, node: "publisher", agent: "publisher", kind: "end", message: `Done: ${uploadResult.privacyStatus} on YouTube`, detail: { url: uploadResult.url, privacyStatus: uploadResult.privacyStatus } });
       }
-      await setStatus(deps, s.runId, "done");
-      await deps.emit({ runId: s.runId, node: "publisher", agent: "publisher", kind: "end", message: `Done: ${uploadResult.privacyStatus} on YouTube`, detail: { url: uploadResult.url, privacyStatus: uploadResult.privacyStatus } });
-      return { uploadResult, status: "done" };
+      return { uploadResult };
     },
   };
 }

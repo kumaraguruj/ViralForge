@@ -26,7 +26,12 @@ export function RunEventsProvider({ runId, status, initial, children }: { runId:
 
   useEffect(() => {
     const es = new EventSource(`/api/activity${runId ? `?runId=${runId}` : ""}`);
-    es.onopen = () => setConnected(true);
+    es.onopen = () => {
+      setConnected(true);
+      // Anything that happened between the page render and this connection would otherwise be missed.
+      lastRefresh.current = Date.now();
+      router.refresh();
+    };
     es.onerror = () => setConnected(false);
     es.onmessage = (m) => {
       const e = JSON.parse(m.data) as StreamEvent;

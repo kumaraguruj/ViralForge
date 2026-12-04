@@ -3,15 +3,15 @@ import { channels, runs } from "@viralforge/db";
 import { eq } from "drizzle-orm";
 import { ChannelNotConnectedError, QuotaExceededError } from "../agents/publisher";
 import { ChannelMismatchError } from "../composio";
-import { assertTransition, canRetry, decideNext, GuardrailViolation, type DirectorBudget, type DirectorDecision, type Step } from "./director";
+import { assertTransition, canRetry, decideNext, GuardrailViolation, type Brief, type DirectorBudget, type DirectorDecision, type Step } from "./director";
 import type { GateADecision, GateBDecision, PickDecision } from "../schemas";
 import type { AgentId } from "./agents";
-import { makeNodes, openGate, setStatus, type GraphDeps } from "./nodes";
+import { entry, makeNodes, openGate, setStatus, type GraphDeps } from "./nodes";
 import { PipelineState, type PipelineUpdate, type PipelineValues } from "./state";
 
 type NodeFn = (s: PipelineValues) => Promise<PipelineUpdate>;
 
-const AGENT_OF_NODE: Record<string, AgentId> = { scout: "scout", pick: "you", creator: "writer", gateA: "you", producer: "render", gateB: "you", publisher: "publisher", director: "director" };
+const AGENT_OF_NODE: Record<string, AgentId> = { scout: "scout", pick: "you", writer: "writer", critic: "critic", gateA: "you", voice: "voice", render: "render", gateB: "you", publisher: "publisher", director: "director" };
 
 const NO_RETRY = (err: unknown) =>
   err instanceof ChannelMismatchError || err instanceof ChannelNotConnectedError || err instanceof QuotaExceededError || err instanceof GuardrailViolation;
@@ -43,35 +43,53 @@ function guarded(deps: GraphDeps, name: Step | "director", fn: NodeFn): NodeFn {
 
 const GATE_STATUS = { pick: "awaiting_pick", gateA: "awaiting_gate_a", gateB: "awaiting_gate_b" } as const;
 const GATE_MESSAGE = { pick: "Waiting for a topic pick", gateA: "Scripts waiting for approval", gateB: "Video waiting for final approval" } as const;
+const WORK_STATUS = { scout: "scouting", writer: "drafting", critic: "drafting", voice: "producing", render: "producing", publisher: "publishing" } as const;
 
-/** The Director: every step reports here; it decides the next one, inside locked guardrails. */
+const STEP_LABEL: Record<Step, string> = { scout: "Scout", pick: "Your pick", writer: "Writer", critic: "Critic", gateA: "Gate A", voice: "Voice", render: "Render", gateB: "Gate B", publisher: "Publisher" };
+
+/**
+ * The Director: starts the run, and every agent and gate reports back to it. It alone decides who goes next,
+ * writes that agent's brief, sets the run's status, and opens your gates, inside locked guardrails.
+ */
 function makeDirector(deps: GraphDeps): NodeFn {
   return async (s) => {
     const from = s.lastStep;
-    if (!from) throw new GuardrailViolation("The Director was reached without a reporting step.");
     const decision: DirectorDecision = s.failure
-      ? { next: s.failure.step, action: "retry", reason: `${STEP_LABEL[s.failure.step]} hit a snag (${s.failure.message}). Trying once more.` }
+      ? { next: s.failure.step, action: "retry", reason: `${STEP_LABEL[s.failure.step]} hit a snag (${s.failure.message}). Trying once more.`, brief: s.brief }
       : decideNext(from, {
           candidates: s.candidates,
           selectedCandidateId: s.selectedCandidateId,
           drafts: s.drafts,
+          pendingWrites: s.written.length,
+          critique: s.critique,
           approvedDraftId: s.approvedDraftId,
+          rewriteTarget: s.rewriteTarget,
+          pendingFeedback: s.pendingFeedback,
+          voiceover: s.voiceover,
+          voiceTooLong: s.voiceTooLong,
+          videoReady: !!s.videoAsset,
           publishDecision: s.publishDecision,
           uploadResult: s.uploadResult,
           route: s.route,
-          budget: s.directorBudget,
+          budget: { ...s.directorBudget, redone: s.directorBudget.redone ?? [] },
         });
-    assertTransition(from, decision.next, s);
+    const next = decision.next;
+    const toWriter = next === "writer" && decision.action !== "retry";
+    // Routing to the Writer withdraws any approval: the draft must come back through the Critic and you.
+    assertTransition(from, next, toWriter ? { ...s, approvedDraftId: null, pendingWrites: s.written.length } : { ...s, pendingWrites: s.written.length });
 
-    const b = s.directorBudget;
+    const b = { ...s.directorBudget, redone: s.directorBudget.redone ?? [] };
+    const writerTask = decision.brief?.writer;
     const budget: DirectorBudget =
       decision.action === "retry"
-        ? { ...b, retries: { ...b.retries, [decision.next]: (b.retries[decision.next as Step] ?? 0) + 1 } }
+        ? { ...b, retries: { ...b.retries, [next]: (b.retries[next as Step] ?? 0) + 1 } }
         : decision.action === "rescan"
           ? { ...b, rescans: b.rescans + 1 }
           : decision.action === "regenerate"
             ? { ...b, regenerations: b.regenerations + 1 }
-            : b;
+            : decision.action === "redo" && writerTask?.mode === "redo"
+              ? { ...b, redone: [...b.redone, ...writerTask.items.map((i) => i.draftId)] }
+              : b;
 
     await deps.emit({
       runId: s.runId,
@@ -79,47 +97,60 @@ function makeDirector(deps: GraphDeps): NodeFn {
       agent: "director",
       kind: decision.action === "fail" ? "error" : "end",
       message: decision.reason,
-      detail: { from, next: decision.next, action: decision.action },
+      detail: { from: from ?? "start", next, action: decision.action, ...(decision.brief ? { brief: decision.brief.task, to: decision.brief.to } : {}) },
     });
 
-    if (decision.action === "fail") await setStatus(deps, s.runId, "failed", { error: `director: ${decision.reason}` });
-    const next = decision.next;
-    if ((next === "pick" || next === "gateA" || next === "gateB") && from !== next) {
-      await openGate(deps, s.runId, GATE_STATUS[next], next, GATE_MESSAGE[next]);
+    const update: PipelineUpdate = { directorNext: next, directorBudget: budget, failure: null, route: null, brief: decision.brief as Brief | null };
+    if (decision.action === "rescan") update.candidates = [];
+    if (toWriter) {
+      Object.assign(update, { rewriteTarget: null, pendingFeedback: null, approvedDraftId: null, voiceTooLong: null });
+      if (from === "voice" && s.voiceTooLong && writerTask?.mode === "redo") {
+        update.rewriteHistory = [...s.rewriteHistory, entry(s.voiceTooLong.draftId, writerTask.items[0]!.feedback ?? "", "producer", deps.now())];
+      }
     }
 
-    return {
-      directorNext: next,
-      directorBudget: budget,
-      failure: null,
-      route: null,
-      ...(decision.action === "rescan" ? { candidates: [] } : {}),
-      ...(decision.action === "regenerate" ? { pendingFeedback: decision.feedback ?? null, rewriteTarget: null } : {}),
-    };
+    if (decision.action === "fail") await setStatus(deps, s.runId, "failed", { error: `director: ${decision.reason}` });
+    else if (decision.action === "finish") {
+      await setStatus(deps, s.runId, "done");
+      update.status = "done";
+    } else if (decision.action === "hold") {
+      const message = `Uploaded as private. YouTube didn't accept the AI-content label through the API: tick "Altered or synthetic content" in YouTube Studio, then confirm here to finish.`;
+      await setStatus(deps, s.runId, "blocked", { error: message });
+      await deps.emit({ runId: s.runId, node: "director", agent: "you", kind: "gate", message, detail: { gate: "disclosure" } });
+      update.status = "blocked";
+    } else if ((next === "pick" || next === "gateA" || next === "gateB") && from !== next) {
+      await openGate(deps, s.runId, GATE_STATUS[next], next, GATE_MESSAGE[next]);
+    } else if (next in WORK_STATUS) {
+      await setStatus(deps, s.runId, WORK_STATUS[next as keyof typeof WORK_STATUS]);
+    }
+    return update;
   };
 }
 
-const STEP_LABEL: Record<Step, string> = { scout: "Scout", pick: "Your pick", creator: "Writer", gateA: "Gate A", producer: "Voice and Render", gateB: "Gate B", publisher: "Publisher" };
-
 export function buildGraph(deps: GraphDeps, checkpointer: BaseCheckpointSaver) {
   const n = makeNodes(deps);
-  const steps: Step[] = ["scout", "pick", "creator", "gateA", "producer", "gateB", "publisher"];
+  const steps: Step[] = ["scout", "pick", "writer", "critic", "gateA", "voice", "render", "gateB", "publisher"];
+  // Hub and spoke: the Director starts the run; every agent and gate reports only to the Director, and only
+  // the Director dispatches the next one. No agent has an edge to another agent.
   const g = new StateGraph(PipelineState)
     .addNode("director", guarded(deps, "director", makeDirector(deps)))
     .addNode("scout", guarded(deps, "scout", n.scout))
     .addNode("pick", guarded(deps, "pick", n.pick))
-    .addNode("creator", guarded(deps, "creator", n.creator))
+    .addNode("writer", guarded(deps, "writer", n.writer))
+    .addNode("critic", guarded(deps, "critic", n.critic))
     .addNode("gateA", guarded(deps, "gateA", n.gateA))
-    .addNode("producer", guarded(deps, "producer", n.producer))
+    .addNode("voice", guarded(deps, "voice", n.voice))
+    .addNode("render", guarded(deps, "render", n.render))
     .addNode("gateB", guarded(deps, "gateB", n.gateB))
     .addNode("publisher", guarded(deps, "publisher", n.publisher))
-    .addEdge(START, "scout")
-    // Hub and spoke: every step reports to the Director, and only the Director decides what runs next.
+    .addEdge(START, "director")
     .addEdge("scout", "director")
     .addEdge("pick", "director")
-    .addEdge("creator", "director")
+    .addEdge("writer", "director")
+    .addEdge("critic", "director")
     .addEdge("gateA", "director")
-    .addEdge("producer", "director")
+    .addEdge("voice", "director")
+    .addEdge("render", "director")
     .addEdge("gateB", "director")
     .addEdge("publisher", "director")
     .addConditionalEdges("director", (s) => (s.directorNext && s.directorNext !== "end" ? s.directorNext : END), [...steps, END]);

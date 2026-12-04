@@ -11,7 +11,7 @@ const SIZE = 280;
 const R = SIZE / 2;
 const compact = (n?: number) => (n === undefined ? "—" : new Intl.NumberFormat("en-IN", { notation: "compact" }).format(n));
 
-/** The Scout's view: strongest topics near the centre; hover to inspect, click to send one to the Writer. */
+/** The Scout's view: strongest topics near the centre; hover to inspect, click to pick one; the Director briefs the Writer. */
 export function TrendRadar({ runId, candidates, canPick }: { runId: string; candidates: TrendCandidate[]; canPick: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const { send, pending } = useResume(runId);
@@ -48,7 +48,8 @@ export function TrendRadar({ runId, candidates, canPick }: { runId: string; cand
         </div>
         {candidates.map((c, i) => {
           const p = radarPoint(i, c.viralScore, top, R - 10, candidates.length > 1 ? bottom : 0);
-          const size = 8 + 10 * Math.sqrt((c.metrics.views ?? 1) / maxViews);
+          // Whole pixels, so the server and the browser render identical styles.
+          const size = Math.round(8 + 10 * Math.sqrt((c.metrics.views ?? 1) / maxViews));
           const isHover = hover === i;
           return (
             <motion.button
@@ -60,12 +61,12 @@ export function TrendRadar({ runId, candidates, canPick }: { runId: string; cand
               onMouseEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               onMouseLeave={() => setHover(null)}
-              onClick={() => canPick && !pending && send({ type: "pickCandidate", candidateId: c.id }, "Topic sent to the writer")}
-              aria-label={`${i + 1}. ${c.title}, viral score ${c.viralScore.toFixed(2)}${canPick ? ". Send to the Writer" : ""}`}
+              onClick={() => canPick && !pending && send({ type: "pickCandidate", candidateId: c.id }, "Topic picked. The Director is briefing the Writer")}
+              aria-label={`${i + 1}. ${c.title}, viral score ${c.viralScore.toFixed(2)}${canPick ? ". Pick this topic" : ""}`}
               className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--bg)]"
               style={{
-                left: p.x + 10,
-                top: p.y + 10,
+                left: Math.round(p.x + 10),
+                top: Math.round(p.y + 10),
                 width: size,
                 height: size,
                 background: i === 0 ? "linear-gradient(135deg,var(--brand),var(--brand-2))" : "var(--ag-scout)",
@@ -87,15 +88,15 @@ export function TrendRadar({ runId, candidates, canPick }: { runId: string; cand
                 <div><dd className="font-semibold tabular-nums">{compact(h.metrics.views)}</dd><dt className="text-[11px] text-[var(--ink-faint)]">Views</dt></div>
                 <div><dd className="font-semibold tabular-nums">{(h.engagementRate * 100).toFixed(1)}%</dd><dt className="text-[11px] text-[var(--ink-faint)]">Engagement</dt></div>
               </dl>
-              {canPick && <p className="mt-3 text-xs text-[var(--ink-soft)]">Click the dot to send this topic to the Writer.</p>}
+              {canPick && <p className="mt-3 text-xs text-[var(--ink-soft)]">Click the dot to pick this topic. The Director briefs the Writer on it.</p>}
             </motion.div>
           ) : (
             <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-[var(--ink-soft)]">
               <p className="font-medium text-[var(--ink)]">{candidates.length} safe topics on the radar</p>
               <p className="mt-1">Closer to the centre means a higher viral score; bigger dots have more views. The gradient dot is the Scout’s top pick. Hover a dot to inspect it.</p>
               {canPick && candidates[0] && (
-                <Button className="mt-4" size="sm" variant="primary" disabled={pending} onClick={() => send({ type: "pickCandidate", candidateId: candidates[0]!.id }, "Topic sent to the writer")}>
-                  Send the top pick to the Writer
+                <Button className="mt-4" size="sm" variant="primary" disabled={pending} onClick={() => send({ type: "pickCandidate", candidateId: candidates[0]!.id }, "Topic picked. The Director is briefing the Writer")}>
+                  Pick the top topic
                 </Button>
               )}
             </motion.div>

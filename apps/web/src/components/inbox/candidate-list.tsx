@@ -46,8 +46,8 @@ export function CandidateList({ runId, candidates, canPick }: { runId: string; c
               </div>
             </div>
             {canPick && (
-              <Button size="sm" variant={i === 0 ? "primary" : "outline"} disabled={pending} onClick={() => send({ type: "pickCandidate", candidateId: c.id }, "Topic sent to the writer")}>
-                Send to Creator
+              <Button size="sm" variant={i === 0 ? "primary" : "outline"} disabled={pending} onClick={() => send({ type: "pickCandidate", candidateId: c.id }, "Topic picked. The Director is briefing the Writer")}>
+                Pick this topic
               </Button>
             )}
           </li>
