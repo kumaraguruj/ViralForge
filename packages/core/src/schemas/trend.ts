@@ -31,5 +31,7 @@ export const TrendCandidate = z.object({
   viralScore: z.number(),
   safetyFlags: z.array(z.string()),
   factCheck: FactCheck,
+  /** Which of the channel's topics this trend is about (empty when the channel has none or it matches none). */
+  matchedTopics: z.array(z.string()).default([]),
 });
 export type TrendCandidate = z.infer<typeof TrendCandidate>;

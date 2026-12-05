@@ -32,6 +32,11 @@ export function CandidateList({ runId, candidates, canPick }: { runId: string; c
                 ) : (
                   <Badge tone="neutral" title="Not yet corroborated by a second source"><CircleHelp size={12} /> Unverified</Badge>
                 )}
+                {(c.matchedTopics ?? []).map((t) => (
+                  <Badge key={t} tone="accent" title="One of the channel's topics">
+                    {t}
+                  </Badge>
+                ))}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-soft)]">
                 <span className="flex items-center gap-2">

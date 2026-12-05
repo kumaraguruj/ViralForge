@@ -25,6 +25,7 @@ describe("db schema", () => {
     await seed(db);
     await seed(db);
     const rows = await db.select().from(channels).where(eq(channels.handle, "@GoViralAI"));
+    expect(rows[0]).toMatchObject({ topicsOnly: false, closingCta: expect.stringContaining("{channel}") });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       language: "ta",

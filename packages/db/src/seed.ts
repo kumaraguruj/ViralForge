@@ -10,6 +10,8 @@ export const GOVIRALAI_SEED = {
   tonePresets: ["sarcastic", "deadpan", "desi-relatable"],
   bannedTopics: ["religion", "communal", "politics", "tragedy", "death", "minors", "medical"],
   allowTanglish: false,
+  closingCta: "உங்களுக்கும் இப்படி நடந்திருக்கா? கமெண்ட்ல சொல்லுங்க. {channel}-ஐ சப்ஸ்க்ரைப் பண்ணுங்க!",
+  topicsOnly: false,
   autopilot: false,
   composioConnectedAccountId: null,
 } as const satisfies Omit<typeof channels.$inferInsert, "id">;

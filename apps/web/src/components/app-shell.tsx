@@ -11,7 +11,7 @@ const NAV = [
   { href: "/channels", label: "Channels", icon: Tv },
 ] as const;
 
-export function AppShell({ children, inbox }: { children: ReactNode; inbox: number }) {
+export function AppShell({ children, inbox, channel }: { children: ReactNode; inbox: number; channel: { id: string; handle: string; displayName: string } | null }) {
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-[var(--line)] p-4 md:flex">
@@ -25,7 +25,13 @@ export function AppShell({ children, inbox }: { children: ReactNode; inbox: numb
           ))}
         </nav>
         <div className="mt-auto flex items-center justify-between px-2">
-          <span className="text-xs text-[var(--ink-faint)]">@GoViralAI</span>
+          {channel ? (
+            <Link href={`/channels/${channel.id}`} className="min-w-0 truncate text-xs text-[var(--ink-faint)] hover:text-[var(--ink)]" title={`${channel.displayName}: channel settings`}>
+              {channel.handle}
+            </Link>
+          ) : (
+            <Link href="/channels" className="text-xs text-[var(--ink-faint)] hover:text-[var(--ink)]">Set up a channel</Link>
+          )}
           <ThemeToggle />
         </div>
       </aside>

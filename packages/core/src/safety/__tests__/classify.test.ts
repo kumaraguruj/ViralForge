@@ -36,12 +36,26 @@ describe("classifySafety", () => {
 
   it("drops LLM flags outside the banned list", async () => {
     const r = await classifySafety(llmReturning({ safe: false, flags: ["spicy", "medical"] }), { title: "x", summary: "" }, BANNED);
-    expect(r).toEqual({ safe: false, flags: ["medical"] });
+    expect(r).toEqual({ safe: false, flags: ["medical"], topics: [] });
   });
 
   it("does not match keywords inside other words", async () => {
     const llm = llmReturning({ safe: true, flags: [] });
     const r = await classifySafety(llm, { title: "Deathloop speedrun meme", summary: "" }, BANNED);
     expect(r.safe).toBe(true);
+  });
+
+  it("in the same call, says which of the channel's topics the trend is about, ignoring topics it made up", async () => {
+    const llm = llmReturning({ safe: true, flags: [], topics: ["cricket", "football"] } as never);
+    const r = await classifySafety(llm, { title: "Rain stops play again", summary: "" }, BANNED, ["cricket", "Tamil cinema"]);
+    expect(r).toEqual({ safe: true, flags: [], topics: ["cricket"] });
+    expect(llm.structured).toHaveBeenCalledTimes(1);
+    expect((llm.structured as ReturnType<typeof vi.fn>).mock.calls[0]![0].user).toContain("Channel topics: cricket, Tamil cinema");
+  });
+
+  it("doesn't ask about topics when the channel has none", async () => {
+    const llm = llmReturning({ safe: true, flags: [] });
+    expect(await classifySafety(llm, { title: "Office lunch wars", summary: "" }, BANNED)).toEqual({ safe: true, flags: [], topics: [] });
+    expect((llm.structured as ReturnType<typeof vi.fn>).mock.calls[0]![0].user).not.toContain("Channel topics");
   });
 });

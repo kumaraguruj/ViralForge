@@ -22,6 +22,13 @@
       "when": 1796356786900,
       "tag": "0002_brainy_maria_hill",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796500368060,
+      "tag": "0003_channel_config",
+      "breakpoints": true
     }
   ]
 }

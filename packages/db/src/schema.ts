@@ -50,6 +50,10 @@ export const channels = pgTable("channels", {
   bannedTopics: text("banned_topics").array().notNull(),
   voiceId: text("voice_id"),
   allowTanglish: boolean("allow_tanglish").notNull().default(false),
+  /** Spoken and shown as the last beat of every script; `{channel}` becomes the display name. */
+  closingCta: text("closing_cta").notNull().default(""),
+  /** When true the Scout keeps only trends about the channel's topics (nicheKeywords); otherwise it prefers them. */
+  topicsOnly: boolean("topics_only").notNull().default(false),
   autopilot: boolean("autopilot").notNull().default(false),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   ...timestamps,
@@ -93,6 +97,7 @@ export const trendCandidates = pgTable(
     viralScore: real("viral_score").notNull(),
     safetyFlags: text("safety_flags").array().notNull(),
     factCheck: jsonb("fact_check").notNull(),
+    matchedTopics: text("matched_topics").array().notNull().default(sql`'{}'::text[]`),
     ...timestamps,
   },
   (t) => [

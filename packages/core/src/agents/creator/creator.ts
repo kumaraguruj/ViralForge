@@ -3,6 +3,7 @@ import type { ChannelRow } from "@viralforge/db";
 import { z } from "zod";
 import type { LlmPort } from "../../llm/port";
 import { Beat, ContentDraft, TonePreset, type Language, type TrendCandidate } from "../../schemas";
+import { renderCta } from "../../text/cta";
 import { critique, failingScores } from "./critique";
 import { creatorSystemPrompt, toneLines, topicBlock } from "./prompts";
 
@@ -27,7 +28,10 @@ export const WORDS_PER_SEC: Record<Language, number> = { ta: 2.4, en: 2.7 };
 /** A draft as the Writer hands it back: complete except for the Critic's scores. */
 export type WrittenDraft = Omit<ContentDraft, "scores" | "originalityScore">;
 export type WriterDeps = { llm: LlmPort; newId?: () => string };
-type WriterChannel = Pick<ChannelRow, "language" | "tonePresets" | "allowTanglish">;
+type WriterChannel = Pick<ChannelRow, "language" | "tonePresets" | "allowTanglish"> & Partial<Pick<ChannelRow, "displayName" | "closingCta">>;
+
+/** The channel's sign-off for this channel, or "" when it has none. */
+const ctaFor = (channel: WriterChannel) => renderCta(channel.closingCta ?? "", channel.displayName ?? "");
 
 const wordCount = (s: string) => s.trim().split(/\s+/u).filter(Boolean).length;
 
@@ -37,10 +41,12 @@ function tonesFor(channel: WriterChannel): TonePreset[] {
   return [0, 1, 2].map((i) => pool[i % pool.length]!);
 }
 
-function finalize(gen: GeneratedDraft, meta: { id: string; tone: TonePreset; language: Language; sourceUrl: string }): WrittenDraft {
+function finalize(gen: GeneratedDraft, meta: { id: string; tone: TonePreset; language: Language; sourceUrl: string; cta: string }): WrittenDraft {
   const rate = WORDS_PER_SEC[meta.language];
   let elapsed = 0;
-  const script = gen.script.map((b) => {
+  // The sign-off is added in code, not by the model, so every Short ends with exactly the channel's words.
+  const beats = meta.cta ? [...gen.script, { voiceLine: meta.cta, onScreenText: meta.cta, visualPrompt: "End card: channel name with a subscribe prompt", punchline: false }] : gen.script;
+  const script = beats.map((b) => {
     const beat = { ...b, t: elapsed };
     elapsed += wordCount(b.voiceLine) / rate;
     return beat;
@@ -78,7 +84,7 @@ export async function writeDrafts(deps: WriterDeps, input: { candidate: TrendCan
     toolName: "write_drafts",
     maxTokens: 8000,
   });
-  return value.drafts.map((gen, i) => finalize(gen, { id: newId(), tone: tones[i]!, language, sourceUrl: input.candidate.sourceUrl }));
+  return value.drafts.map((gen, i) => finalize(gen, { id: newId(), tone: tones[i]!, language, sourceUrl: input.candidate.sourceUrl, cta: ctaFor(input.channel) }));
 }
 
 /** The Writer, on one draft: a new version that keeps the draft's id and tone, following the Director's instruction. */
@@ -95,7 +101,7 @@ export async function rewriteDraft(
     toolName: "write_draft",
     maxTokens: 3000,
   });
-  return finalize(value, { id: previous.id, tone: previous.tone, language: input.channel.language as Language, sourceUrl: input.candidate.sourceUrl });
+  return finalize(value, { id: previous.id, tone: previous.tone, language: input.channel.language as Language, sourceUrl: input.candidate.sourceUrl, cta: ctaFor(input.channel) });
 }
 
 /** The Critic: scores one draft and names what missed the bar. It never rewrites; the Director decides what happens next. */

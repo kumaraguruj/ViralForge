@@ -57,7 +57,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
       {run.status === "awaiting_gate_b" && approved && view.video && (
         <Card>
           <h2 className="mb-4 font-semibold">Final check</h2>
-          <GateB runId={runId} draft={approved} video={view.video} />
+          <GateB runId={runId} draft={approved} video={view.video} channelHandle={view.channel?.handle ?? "your channel"} />
         </Card>
       )}
 

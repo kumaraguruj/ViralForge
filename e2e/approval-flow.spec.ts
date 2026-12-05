@@ -13,7 +13,7 @@ test("trigger run → approve draft 2 with an edit → approve video → mocked 
 
   // Connect and verify the channel's publishing account (fake Composio says it owns GoViralAI).
   await page.getByRole("link", { name: "Channels" }).first().click();
-  await page.getByRole("link", { name: /GoViralAI/ }).click();
+  await page.getByRole("main").getByRole("link", { name: /GoViralAI/ }).click();
   await page.getByLabel("Composio connected account id").fill("fake-goviralai");
   await page.getByLabel("ElevenLabs voice id").fill("fake-voice");
   await page.getByRole("button", { name: "Save channel" }).click();

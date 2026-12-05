@@ -83,6 +83,7 @@ export function TrendRadar({ runId, candidates, canPick }: { runId: string; cand
             <motion.div key={h.id} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}>
               <p className="text-xs text-[var(--ink-faint)]">Rank {candidates.indexOf(h) + 1} of {candidates.length}</p>
               <h3 className="mt-1 text-lg font-semibold leading-snug">{h.title}</h3>
+              {(h.matchedTopics ?? []).length > 0 && <p className="mt-1 text-xs text-brand-fg">On topic: {h.matchedTopics.join(", ")}</p>}
               <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
                 <div><dd className="font-semibold tabular-nums">{h.viralScore.toFixed(2)}</dd><dt className="text-[11px] text-[var(--ink-faint)]">Viral score</dt></div>
                 <div><dd className="font-semibold tabular-nums">{compact(h.metrics.views)}</dd><dt className="text-[11px] text-[var(--ink-faint)]">Views</dt></div>

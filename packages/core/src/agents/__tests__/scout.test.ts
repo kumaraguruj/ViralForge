@@ -73,3 +73,34 @@ describe("normalizeYouTube", () => {
     expect(normalizeYouTube(item, new Date()).metrics).toEqual({ views: 10 });
   });
 });
+
+describe("runScout with channel topics", () => {
+  // Pretend the LLM tags every third trend as being about cricket.
+  function topicLlm() {
+    let i = 0;
+    return {
+      structured: vi.fn(async () => ({ value: { safe: true, flags: [], topics: i++ % 3 === 0 ? ["cricket"] : [] }, inputTokens: 0, outputTokens: 0, costUsd: 0 })),
+    } as unknown as LlmPort;
+  }
+
+  it("prefer: puts on-topic trends first, then fills with the rest", async () => {
+    const out = await runScout({ ...deps(), llm: topicLlm() }, { channel: { ...channel, nicheKeywords: ["cricket"], topicsOnly: false }, ctx, topN: 6 });
+    expect(out).toHaveLength(6);
+    const firstOff = out.findIndex((c) => c.matchedTopics.length === 0);
+    expect(firstOff).toBeGreaterThan(0);
+    expect(out.slice(firstOff).every((c) => c.matchedTopics.length === 0)).toBe(true);
+    expect(out[0]!.matchedTopics).toEqual(["cricket"]);
+  });
+
+  it("only: keeps on-topic trends and nothing else", async () => {
+    const out = await runScout({ ...deps(), llm: topicLlm() }, { channel: { ...channel, nicheKeywords: ["cricket"], topicsOnly: true }, ctx, topN: 10 });
+    expect(out.length).toBe(4);
+    expect(out.every((c) => c.matchedTopics.includes("cricket"))).toBe(true);
+  });
+
+  it("without topics, behaves as before", async () => {
+    const out = await runScout(deps(), { channel: { ...channel, nicheKeywords: [], topicsOnly: true }, ctx });
+    expect(out).toHaveLength(10);
+    expect(out.every((c) => c.matchedTopics.length === 0)).toBe(true);
+  });
+});

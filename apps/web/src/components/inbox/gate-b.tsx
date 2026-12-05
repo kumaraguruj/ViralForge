@@ -17,7 +17,7 @@ function defaultLocalIst(): string {
   return t.toISOString().slice(0, 16);
 }
 
-export function GateB({ runId, draft, video }: { runId: string; draft: ContentDraft; video: { src: string; thumbnail: string | null } }) {
+export function GateB({ runId, draft, video, channelHandle }: { runId: string; draft: ContentDraft; video: { src: string; thumbnail: string | null }; channelHandle: string }) {
   const { send, pending } = useResume(runId);
   const [title, setTitle] = useState(draft.title);
   const [description, setDescription] = useState(draft.description);
@@ -68,7 +68,7 @@ export function GateB({ runId, draft, video }: { runId: string; draft: ContentDr
       <ConfirmDialog
         open={confirmPublic}
         onOpenChange={setConfirmPublic}
-        title="Publish to @GoViralAI now?"
+        title={`Publish to ${channelHandle} now?`}
         description="The Short goes public on YouTube as soon as the upload finishes."
         confirm="Publish now"
         onConfirm={() => send({ type: "publishNow", meta: meta() }, "Publishing")}
