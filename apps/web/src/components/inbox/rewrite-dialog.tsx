@@ -25,8 +25,8 @@ export function TextDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" />
-        <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-[var(--surface-strong)] p-6">
+        <Dialog.Overlay className="vf-overlay fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" />
+        <Dialog.Content className="vf-dialog glass fixed left-1/2 top-1/2 z-50 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-[var(--surface-strong)] p-6">
           <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-[var(--ink-soft)]">{description}</Dialog.Description>
           <textarea
@@ -63,8 +63,8 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirm,
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" />
-        <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-[var(--surface-strong)] p-6">
+        <Dialog.Overlay className="vf-overlay fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" />
+        <Dialog.Content className="vf-dialog glass fixed left-1/2 top-1/2 z-50 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-[var(--surface-strong)] p-6">
           <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
           <Dialog.Description className="mt-2 text-sm text-[var(--ink-soft)]">{description}</Dialog.Description>
           <div className="mt-6 flex justify-end gap-2">

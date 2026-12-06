@@ -6,29 +6,22 @@ import { useState } from "react";
 import { Button } from "../ui/button";
 import { ConfirmDialog, TextDialog } from "./rewrite-dialog";
 import { useResume } from "./use-resume";
+import { localInputToUtcIso, utcToLocalInput } from "@/lib/local-time";
 
 const field = "w-full rounded-lg border border-[var(--line)] bg-transparent px-3 py-2 text-sm outline-none focus:border-brand";
 
-/** datetime-local value read as India time → ISO UTC. */
-export const istToUtcIso = (local: string) => new Date(`${local}:00+05:30`).toISOString();
-
-function defaultLocalIst(): string {
-  const t = new Date(Date.now() + 2 * 3_600_000 + 5.5 * 3_600_000);
-  return t.toISOString().slice(0, 16);
-}
-
-export function GateB({ runId, draft, video }: { runId: string; draft: ContentDraft; video: { src: string; thumbnail: string | null } }) {
+export function GateB({ runId, draft, video, channelHandle, timezone }: { runId: string; draft: ContentDraft; video: { src: string; thumbnail: string | null }; channelHandle: string; timezone: string }) {
   const { send, pending } = useResume(runId);
   const [title, setTitle] = useState(draft.title);
   const [description, setDescription] = useState(draft.description);
   const [tags, setTags] = useState(draft.tags.join(", "));
-  const [when, setWhen] = useState(defaultLocalIst);
+  const [when, setWhen] = useState(() => utcToLocalInput(new Date(Date.now() + 2 * 3_600_000), timezone));
   const [confirmPublic, setConfirmPublic] = useState(false);
   const [sendBack, setSendBack] = useState(false);
   const meta = () => ({ title: title.trim(), description, tags: tags.split(",").map((t) => t.trim()).filter(Boolean) });
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_1fr]">
+    <div className="grid gap-6 @3xl:grid-cols-[minmax(0,320px)_1fr]">
       <div className="mx-auto w-full max-w-[360px]">
         <video data-testid="final-video" src={video.src} controls playsInline preload="metadata" className="aspect-[9/16] w-full rounded-2xl border border-[var(--line)] bg-black object-cover" />
       </div>
@@ -58,17 +51,17 @@ export function GateB({ runId, draft, video }: { runId: string; draft: ContentDr
 
         <div className="flex flex-wrap items-end gap-2 border-t border-[var(--line)] pt-4">
           <label className="text-sm">
-            <span className="mb-1 block font-medium">Schedule (India time)</span>
+            <span className="mb-1 block font-medium">Schedule ({timezone.replaceAll("_", " ")} time)</span>
             <input aria-label="Schedule time" type="datetime-local" className={field} value={when} onChange={(e) => setWhen(e.target.value)} />
           </label>
-          <Button disabled={pending || !title.trim()} onClick={() => send({ type: "schedule", publishAtUtc: istToUtcIso(when), meta: meta() }, "Scheduled")}><CalendarClock size={16} /> Schedule</Button>
+          <Button disabled={pending || !title.trim()} onClick={() => send({ type: "schedule", publishAtUtc: localInputToUtcIso(when, timezone), meta: meta() }, "Scheduled")}><CalendarClock size={16} /> Schedule</Button>
         </div>
       </div>
 
       <ConfirmDialog
         open={confirmPublic}
         onOpenChange={setConfirmPublic}
-        title="Publish to @GoViralAI now?"
+        title={`Publish to ${channelHandle} now?`}
         description="The Short goes public on YouTube as soon as the upload finishes."
         confirm="Publish now"
         onConfirm={() => send({ type: "publishNow", meta: meta() }, "Publishing")}

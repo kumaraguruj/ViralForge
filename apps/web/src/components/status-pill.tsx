@@ -13,7 +13,7 @@ export function StatusPill({ status }: { status: RunStatus }) {
   return (
     <span
       className={cn(
- "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+ "inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
         yours && "border-turn/40 bg-turn/10 text-turn",
         busy && "border-brand/40 bg-brand/10 text-brand-fg",
         status === "done" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300",

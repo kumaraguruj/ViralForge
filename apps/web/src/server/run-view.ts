@@ -21,10 +21,10 @@ export async function getRunView(runId: string) {
   const versions = draftRows.length
     ? await db.select().from(draftVersions).where(inArray(draftVersions.draftId, draftRows.map((d) => d.id))).orderBy(asc(draftVersions.version))
     : [];
-  const candidates: TrendCandidate[] = candidateRows.map((c) => ({
-    ...(c as unknown as TrendCandidate),
-    publishedAt: c.publishedAt.toISOString(),
-  }));
+  // Same order the Scout used: trends about the channel's topics first, then by viral score.
+  const candidates: TrendCandidate[] = candidateRows
+    .map((c) => ({ ...(c as unknown as TrendCandidate), publishedAt: c.publishedAt.toISOString() }))
+    .sort((a, b) => Number(b.matchedTopics.length > 0) - Number(a.matchedTopics.length > 0) || b.viralScore - a.viralScore);
   return {
     run,
     channel: channel ?? null,
@@ -36,6 +36,7 @@ export async function getRunView(runId: string) {
     })),
     video: job?.videoPath ? { src: mediaUrl(job.videoPath), thumbnail: job.thumbnailPath ? mediaUrl(job.thumbnailPath) : null } : null,
     upload: (upload?.result as UploadResult | null) ?? null,
+    uploadedAt: upload?.updatedAt.toISOString() ?? null,
   };
 }
 

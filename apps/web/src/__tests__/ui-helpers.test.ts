@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { criticSummary, filterCommands, radarPoint } from "../lib/ui-helpers";
+import { criticSummary, filterCommands, radarPoint, sweepDelay } from "../lib/ui-helpers";
 
 describe("criticSummary", () => {
   it("names the strongest and weakest scores and the risk level", () => {
@@ -38,5 +38,14 @@ describe("filterCommands", () => {
     expect(filterCommands(cmds, "SCAN").map((c) => c.id)).toEqual(["run"]);
     expect(filterCommands(cmds, "trends go").map((c) => c.id)).toEqual(["trends"]);
     expect(filterCommands(cmds, "").length).toBe(2);
+  });
+});
+
+describe("sweepDelay", () => {
+  it("times each blip to the moment the clockwise beam (starting at 3 o'clock) reaches it", () => {
+    expect(sweepDelay(10, 0, 4)).toBeCloseTo(0, 5); // straight right
+    expect(sweepDelay(0, 10, 4)).toBeCloseTo(1, 5); // straight down: a quarter turn later
+    expect(sweepDelay(-10, 0, 4)).toBeCloseTo(2, 5); // left
+    expect(sweepDelay(0, -10, 4)).toBeCloseTo(3, 5); // up
   });
 });

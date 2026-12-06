@@ -1,9 +1,10 @@
 "use server";
 
 import { channels, runs } from "@viralforge/db";
-import { enqueueGraphJob } from "@viralforge/core/queues";
+import { enqueueGraphJob, syncChannelSchedule } from "@viralforge/core/queues";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { parseChannelForm } from "@/lib/channel-form";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/auth";
@@ -24,45 +25,34 @@ export async function startRunAction(channelId: string): Promise<void> {
   redirect(`/inbox/${run.id}`);
 }
 
-const list = (v: FormDataEntryValue | null) =>
-  String(v ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-const ChannelForm = z.object({
-  displayName: z.string().trim().min(1),
-  composioConnectedAccountId: z.string().trim(),
-  voiceId: z.string().trim(),
-  regionCode: z.string().trim().length(2).toUpperCase(),
-  language: z.enum(["ta", "en"]),
-});
-
 export type ChannelFormState = { ok: boolean; message: string };
 
 export async function updateChannelAction(id: string, _prev: ChannelFormState, form: FormData): Promise<ChannelFormState> {
   await requireUser();
-  const parsed = ChannelForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { ok: false, message: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
+  const parsed = parseChannelForm(form);
+  if (!parsed.ok) return { ok: false, message: parsed.message };
+  const settings = parsed.data;
   const [before] = await db.select().from(channels).where(eq(channels.id, id));
-  const account = parsed.data.composioConnectedAccountId || null;
-  await db
-    .update(channels)
-    .set({
-      displayName: parsed.data.displayName,
-      composioConnectedAccountId: account,
-      voiceId: parsed.data.voiceId || null,
-      regionCode: parsed.data.regionCode,
-      language: parsed.data.language,
-      nicheKeywords: list(form.get("nicheKeywords")),
-      bannedTopics: list(form.get("bannedTopics")),
-      tonePresets: form.getAll("tonePresets").map(String),
-      allowTanglish: form.get("allowTanglish") === "on",
-      // A different account must be verified again before it can publish.
-      ...(before && before.composioConnectedAccountId !== account ? { youtubeChannelId: null } : {}),
-    })
-    .where(eq(channels.id, id));
-  revalidatePath("/channels");
-  revalidatePath(`/channels/${id}`);
-  return { ok: true, message: "Channel saved" };
+  if (!before) return { ok: false, message: "That channel no longer exists" };
+  try {
+    await db
+      .update(channels)
+      .set({
+        ...settings,
+        // A different account must be verified again before it can publish. Renaming never resets it: publishing
+        // checks the verified YouTube channel ID, not the handle.
+        ...(before.composioConnectedAccountId !== settings.composioConnectedAccountId ? { youtubeChannelId: null } : {}),
+      })
+      .where(eq(channels.id, id));
+  } catch (err) {
+    if ((err as { code?: string }).code === "23505") return { ok: false, message: `Another channel already uses ${settings.handle}` };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  try {
+    await syncChannelSchedule(id, { enabled: settings.scheduleEnabled, days: settings.scheduleDays, times: settings.scheduleTimes, timezone: settings.timezone }, { redisUrl: env.REDIS_URL });
+  } catch {
+    return { ok: false, message: "Channel saved, but the schedule couldn't reach the job queue. It will apply when the worker next starts." };
+  }
+  return { ok: true, message: settings.scheduleEnabled ? "Channel and schedule saved" : "Channel saved" };
 }

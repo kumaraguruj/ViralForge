@@ -26,7 +26,8 @@ export function createFakeLlm(): LlmPort {
   return {
     async structured<T>(args: StructuredArgs<T>): Promise<StructuredResult<T>> {
       const answers: Record<string, unknown> = {
-        safety_verdict: { safe: true, flags: [] },
+        // Echo the channel's first topic so topic filtering is exercised in fake mode too.
+        safety_verdict: { safe: true, flags: [], topics: /Channel topics: ([^,\n]+)/.exec(args.user)?.[1] ? [/Channel topics: ([^,\n]+)/.exec(args.user)![1]!.trim()] : [] },
         write_drafts: { drafts: [draft(0), draft(1), draft(2)] },
         write_draft: draft(single++),
         critique_draft: { hook: 8, jokeDensity: 7, clarity: 8, originality: 8, policyRisk: 1 },

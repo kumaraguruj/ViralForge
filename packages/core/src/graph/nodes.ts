@@ -129,7 +129,7 @@ export function makeNodes(deps: GraphDeps) {
       const channel = await loadChannel(deps.db, s.channelId);
       const connectedAccountId = channel.composioConnectedAccountId ?? deps.youtubeReadAccountId;
       if (!connectedAccountId) throw new Error("No YouTube account for trending reads: set the channel's account or YOUTUBE_READ_CONNECTED_ACCOUNT_ID");
-      await deps.emit({ runId: s.runId, node: "scout", agent: "scout", kind: "start", message: `Scanning YouTube trending for ${channel.regionCode}` });
+      await deps.emit({ runId: s.runId, node: "scout", agent: "scout", kind: "start", message: `Scanning YouTube trending for ${channel.regionCode}${channel.nicheKeywords.length ? `, ${channel.topicsOnly ? "only" : "preferring"} ${channel.nicheKeywords.join(", ")}` : ""}` });
       const candidates = await runScout(
         {
           composio: deps.composio,

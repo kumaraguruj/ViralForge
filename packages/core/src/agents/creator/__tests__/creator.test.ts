@@ -8,7 +8,7 @@ const candidate: TrendCandidate = {
   id: "youtube:abc", source: "youtube", sourceUrl: "https://www.youtube.com/watch?v=abc",
   title: "Office WiFi quits mid-call", summary: "A clip of a router dying during a client call.",
   publishedAt: "2026-12-03T08:00:00Z", metrics: { views: 1 }, velocity: 1, engagementRate: 0.1,
-  crossSourceCount: 1, viralScore: 3, safetyFlags: [], factCheck: { status: "unchecked", evidenceUrls: [] },
+  crossSourceCount: 1, viralScore: 3, safetyFlags: [], factCheck: { status: "unchecked", evidenceUrls: [] }, matchedTopics: [],
 };
 const channel = { language: "ta", tonePresets: ["sarcastic", "deadpan", "desi-relatable"], allowTanglish: false } as ChannelRow;
 
@@ -77,6 +77,36 @@ describe("writeDrafts (the Writer)", () => {
     const { llm, calls } = scriptedLlm({ write_drafts: [{ drafts: [gen("a"), gen("b"), gen("c")] }] });
     await writeDrafts(deps(llm), { candidate, channel, feedback: null });
     expect(calls[0]!.system).toMatch(/Do not use Tanglish/);
+  });
+});
+
+describe("the channel's closing call to action", () => {
+  const withCta = { ...channel, displayName: "GoViralAI", closingCta: "Comment below and subscribe to {channel}!" } as ChannelRow;
+
+  it("ends every fresh draft with the sign-off, spoken and on screen, and counts it in the duration", async () => {
+    const { llm, calls } = scriptedLlm({ write_drafts: [{ drafts: [gen("a"), gen("b"), gen("c")] }] });
+    const drafts = await writeDrafts(deps(llm), { candidate, channel: withCta, feedback: null });
+    for (const d of drafts) {
+      const last = d.script.at(-1)!;
+      expect(last).toMatchObject({ voiceLine: "Comment below and subscribe to GoViralAI!", onScreenText: "Comment below and subscribe to GoViralAI!", punchline: false });
+      expect(d.script).toHaveLength(gen("a").script.length + 1);
+      expect(d.estDurationSec).toBeCloseTo((12 + 6) / 2.4, 5);
+    }
+    expect(calls[0]!.system).toMatch(/sign-off is added after your last line/);
+  });
+
+  it("adds it to rewrites too, exactly once", async () => {
+    const previous = { id: "p", tone: "deadpan", hook: "h", title: "t" } as ContentDraft;
+    const { llm } = scriptedLlm({ write_draft: [gen("r")] });
+    const d = await rewriteDraft({ llm }, { candidate, channel: withCta, previous, instruction: "shorter" });
+    expect(d.script.filter((b) => b.voiceLine.includes("GoViralAI"))).toHaveLength(1);
+  });
+
+  it("adds nothing when the channel has no sign-off", async () => {
+    const { llm, calls } = scriptedLlm({ write_drafts: [{ drafts: [gen("a"), gen("b"), gen("c")] }] });
+    const [d] = await writeDrafts(deps(llm), { candidate, channel, feedback: null });
+    expect(d!.script).toHaveLength(gen("a").script.length);
+    expect(calls[0]!.system).not.toMatch(/sign-off/);
   });
 });
 

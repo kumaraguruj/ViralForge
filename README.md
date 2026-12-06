@@ -14,6 +14,12 @@ This is **slice 1**: one complete path, from YouTube trending (India) to a priva
 - **Gate A:** animated scores, the Critic's verdict and a beat scrubber for each draft.
 - **⌘K / Ctrl+K:** jump anywhere or start a run.
 
+**Channel settings** (Channels page) make the studio product-ready: nothing about a creator's channel is built in.
+- **Name:** channel name and YouTube handle are editable and used everywhere. Renaming never weakens the channel check, which matches the verified YouTube channel ID.
+- **Topics:** the Scout either *prefers* them (on-topic trends first) or keeps *only* them. The same AI call that screens a trend for safety says which topics it matches, so topics add no cost.
+- **Closing call to action:** spoken and shown as the last beat of every Short; `{channel}` becomes the channel name.
+- **Schedule:** start runs automatically on chosen days and times in the channel's time zone (up to six a day). Each scheduled run still stops at your pick and both approvals, and a start is skipped while a run is still waiting for you, so approvals never pile up. The worker keeps one BullMQ job scheduler per start time and rebuilds them from the database on every start. Gate B's scheduled publish time uses the same time zone.
+
 All of this is driven by structured activity events (`agent`, `kind`, `detail`). The worker writes them to Postgres and `NOTIFY`s the SSE route.
 
 ## Architecture

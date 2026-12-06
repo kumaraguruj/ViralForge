@@ -38,5 +38,6 @@ export function normalizeYouTube(raw: unknown, now: Date): TrendCandidate {
     viralScore: score.viralScore,
     safetyFlags: [],
     factCheck: { status: "unchecked", evidenceUrls: [] },
+    matchedTopics: [],
   };
 }

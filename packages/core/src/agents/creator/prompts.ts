@@ -2,7 +2,7 @@ import type { ChannelRow } from "@viralforge/db";
 import type { TonePreset, TrendCandidate } from "../../schemas";
 import { TONE_PRESETS } from "./tones";
 
-export function creatorSystemPrompt(channel: Pick<ChannelRow, "language" | "allowTanglish">): string {
+export function creatorSystemPrompt(channel: Pick<ChannelRow, "language" | "allowTanglish"> & { closingCta?: string }): string {
   const language =
     channel.language === "ta"
       ? [
@@ -25,7 +25,11 @@ Hard rules:
 - Title at most 60 characters. Description 1–3 sentences. 3–6 hashtags, 5–10 tags.
 - thumbnailText: 2–4 punchy words in the channel language.
 - riskNotes: anything a careful editor should double-check (claims, names, sensitivity). Empty if none.
-- Comedy punches up. Never mock religion, caste, communities, politics, tragedies, death, minors or health.`;
+- Comedy punches up. Never mock religion, caste, communities, politics, tragedies, death, minors or health.${
+    channel.closingCta?.trim()
+      ? "\n- Don't ask viewers to comment, like or subscribe: the channel's own sign-off is added after your last line. End on the joke."
+      : ""
+  }`;
 }
 
 export function toneLines(tones: readonly TonePreset[]): string {

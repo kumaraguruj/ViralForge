@@ -50,6 +50,17 @@ export const channels = pgTable("channels", {
   bannedTopics: text("banned_topics").array().notNull(),
   voiceId: text("voice_id"),
   allowTanglish: boolean("allow_tanglish").notNull().default(false),
+  /** Spoken and shown as the last beat of every script; `{channel}` becomes the display name. */
+  closingCta: text("closing_cta").notNull().default(""),
+  /** When true the Scout keeps only trends about the channel's topics (nicheKeywords); otherwise it prefers them. */
+  topicsOnly: boolean("topics_only").notNull().default(false),
+  /** Start runs automatically on these days (0 = Sunday) at these "HH:MM" times, in the channel's time zone. */
+  scheduleEnabled: boolean("schedule_enabled").notNull().default(false),
+  scheduleDays: integer("schedule_days").array().notNull().default(sql`'{1,2,3,4,5}'::integer[]`),
+  scheduleTimes: text("schedule_times").array().notNull().default(sql`'{}'::text[]`),
+  timezone: text("timezone").notNull().default("Asia/Kolkata"),
+  /** What the last scheduled start did: started a run, or skipped because one was still waiting for you. */
+  scheduleLast: jsonb("schedule_last").$type<{ at: string; outcome: "started" | "skipped"; runId?: string; reason?: string }>(),
   autopilot: boolean("autopilot").notNull().default(false),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   ...timestamps,
@@ -66,6 +77,8 @@ export const runs = pgTable(
     selectedCandidateId: text("selected_candidate_id"),
     approvedDraftId: text("approved_draft_id"),
     error: text("error"),
+    /** Who started it: you ("manual") or the channel's schedule ("schedule"). */
+    trigger: text("trigger").$type<"manual" | "schedule">().notNull().default("manual"),
     ...timestamps,
   },
   (t) => [index("runs_channel_created_idx").on(t.channelId, t.createdAt.desc())],
@@ -93,6 +106,7 @@ export const trendCandidates = pgTable(
     viralScore: real("viral_score").notNull(),
     safetyFlags: text("safety_flags").array().notNull(),
     factCheck: jsonb("fact_check").notNull(),
+    matchedTopics: text("matched_topics").array().notNull().default(sql`'{}'::text[]`),
     ...timestamps,
   },
   (t) => [

@@ -4,10 +4,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, Check } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { deriveAgentStates, deriveSpokes, NODES, type AgentState, type NodeId, type NodeState } from "@/lib/agents";
+import { deriveAgentStates, NODES, type AgentState, type NodeId, type NodeState } from "@/lib/agents";
 import { cn } from "@/lib/cn";
 import { DirectorBar } from "./director-bar";
-import { Hub } from "./hub";
+import { AgentFlow } from "./agent-flow";
 import { AGENT_META, GATE_LABEL } from "./meta";
 import { useRunEvents } from "./run-events";
 
@@ -117,21 +117,27 @@ function Spotlight({ states, runId }: { states: Record<NodeId, AgentState>; runI
   );
 }
 
-/** Mission control: the Director at the hub with a spoke to each agent and to you, its calls beside it, and a spotlight on the active agent. */
-export function AgentGraph({ spotlight = true, reviewLink = true }: { spotlight?: boolean; reviewLink?: boolean }) {
+/** What the active agent is doing right now, large. Shown beside the canvas, or on its own on the run page. */
+export function AgentSpotlight({ reviewLink = true }: { reviewLink?: boolean }) {
   const { events, status, runId } = useRunEvents();
-  const states = deriveAgentStates(status, events);
-  const spokes = deriveSpokes(states);
+  return <Spotlight states={deriveAgentStates(status, events)} runId={reviewLink ? runId : null} />;
+}
 
+/**
+ * Mission control: the agent flow as a node canvas, the Director's calls beside it, and a spotlight on the
+ * active agent. Container queries decide the layout, so it works in a narrow column and full width alike.
+ */
+export function AgentGraph({ spotlight = true, reviewLink = true, height = 440, layout = "arc" }: { spotlight?: boolean; reviewLink?: boolean; height?: number; layout?: "arc" | "columns" }) {
+  const { runId } = useRunEvents();
   return (
-    <div aria-label="Agent crew" className="space-y-5">
-      <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <Hub spokes={spokes} runId={reviewLink ? runId : null} />
+    <div aria-label="Agent crew" className="@container space-y-5">
+      <div className="grid items-start gap-5 @6xl:grid-cols-[minmax(0,1fr)_300px]">
+        <AgentFlow runId={reviewLink ? runId : null} height={height} layout={layout} />
         <DirectorBar />
       </div>
       {spotlight && (
         <div className="border-t border-[var(--line)] pt-5">
-          <Spotlight states={states} runId={reviewLink ? runId : null} />
+          <AgentSpotlight reviewLink={reviewLink} />
         </div>
       )}
     </div>

@@ -60,9 +60,15 @@ export async function runEvents(runId: string, limit = 400): Promise<StreamEvent
 
 export async function recentRuns(limit = 6) {
   return db
-    .select({ id: runs.id, status: runs.status, createdAt: runs.createdAt, title: trendCandidates.title })
+    .select({ id: runs.id, status: runs.status, createdAt: runs.createdAt, trigger: runs.trigger, title: trendCandidates.title })
     .from(runs)
     .leftJoin(trendCandidates, and(eq(trendCandidates.runId, runs.id), eq(trendCandidates.id, runs.selectedCandidateId)))
     .orderBy(desc(runs.createdAt))
     .limit(limit);
+}
+
+/** What the top bar needs on every page: today's remaining YouTube uploads for the channel. */
+export async function uploadsLeft(channelId: string): Promise<number | null> {
+  const q = await quotaRemaining(db, channelId, new Date());
+  return q?.uploads ?? null;
 }
