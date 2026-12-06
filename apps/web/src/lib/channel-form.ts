@@ -1,3 +1,4 @@
+import { isValidTimezone, MAX_SCHEDULE_TIMES, TIME_RE } from "@viralforge/core/schedule";
 import { MAX_CTA_CHARS, renderCta } from "@viralforge/core/text/cta";
 import { z } from "zod";
 
@@ -37,6 +38,10 @@ export type ChannelSettings = {
   allowTanglish: boolean;
   closingCta: string;
   topicsOnly: boolean;
+  scheduleEnabled: boolean;
+  scheduleDays: number[];
+  scheduleTimes: string[];
+  timezone: string;
 };
 
 /** Validates the Channels form. Messages name the field in plain words so they can go straight into a toast. */
@@ -48,6 +53,16 @@ export function parseChannelForm(form: FormData): { ok: true; data: ChannelSetti
   if (tonePresets.length === 0) return { ok: false, message: "Pick at least one tone" };
   const nicheKeywords = list(form.get("nicheKeywords"));
   if (d.topicsMode === "only" && nicheKeywords.length === 0) return { ok: false, message: "Add at least one topic, or switch to preferring topics" };
+  const scheduleEnabled = form.get("scheduleEnabled") === "on";
+  const scheduleDays = [...new Set(form.getAll("scheduleDays").map(Number))].sort((a, b) => a - b);
+  if (scheduleDays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) return { ok: false, message: "That isn't a day of the week" };
+  const scheduleTimes = [...new Set(form.getAll("scheduleTimes").map((t) => String(t).trim()).filter(Boolean))].sort();
+  if (scheduleTimes.some((t) => !TIME_RE.test(t))) return { ok: false, message: "Start times must look like 08:00" };
+  if (scheduleTimes.length > MAX_SCHEDULE_TIMES) return { ok: false, message: `Up to ${MAX_SCHEDULE_TIMES} start times a day` };
+  const timezone = String(form.get("timezone") ?? "Asia/Kolkata").trim();
+  if (!isValidTimezone(timezone)) return { ok: false, message: "Pick a time zone from the list" };
+  if (scheduleEnabled && scheduleDays.length === 0) return { ok: false, message: "Pick at least one day for the schedule" };
+  if (scheduleEnabled && scheduleTimes.length === 0) return { ok: false, message: "Add at least one start time for the schedule" };
   return {
     ok: true,
     data: {
@@ -63,6 +78,10 @@ export function parseChannelForm(form: FormData): { ok: true; data: ChannelSetti
       allowTanglish: form.get("allowTanglish") === "on",
       closingCta: d.closingCta,
       topicsOnly: d.topicsMode === "only",
+      scheduleEnabled,
+      scheduleDays,
+      scheduleTimes,
+      timezone,
     },
   };
 }

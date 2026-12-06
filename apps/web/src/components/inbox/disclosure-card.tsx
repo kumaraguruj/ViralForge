@@ -5,12 +5,12 @@ import { useState } from "react";
 import { Button } from "../ui/button";
 import { useToast } from "../toaster";
 
-export function DisclosureCard({ runId, videoUrl, pending }: { runId: string; videoUrl: string; pending: { type: "publishNow" } | { type: "schedule"; publishAtUtc: string } }) {
+export function DisclosureCard({ runId, videoUrl, pending, timezone = "Asia/Kolkata" }: { timezone?: string; runId: string; videoUrl: string; pending: { type: "publishNow" } | { type: "schedule"; publishAtUtc: string } }) {
   const [ticked, setTicked] = useState(false);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const toast = useToast();
-  const then = pending.type === "publishNow" ? "make it public now" : `schedule it for ${new Date(pending.publishAtUtc).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}`;
+  const then = pending.type === "publishNow" ? "make it public now" : `schedule it for ${new Date(pending.publishAtUtc).toLocaleString("en-IN", { timeZone: timezone })} (${timezone.replaceAll("_", " ")})`;
   return (
     <div className="space-y-3">
       <h2 className="font-semibold">One step before it goes public</h2>

@@ -7,6 +7,8 @@ import { CountUp } from "@/components/count-up";
 import { StartRunButton } from "@/components/start-run-button";
 import { StatusPill } from "@/components/status-pill";
 import { Card } from "@/components/ui/card";
+import { CalendarClock } from "lucide-react";
+import { scheduleSummary } from "@/lib/schedule-summary";
 import { dashboardKpis, latestRun, listChannels, recentRuns, runEvents } from "@/server/queries";
 
 const regionName = (code: string) => {
@@ -41,6 +43,7 @@ export default async function Dashboard() {
           {channel && <StartRunButton channelId={channel.id} />}
         </div>
       </div>
+      {channel && <ScheduleLine channel={channel} />}
 
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {stats.map((s) => {
@@ -89,7 +92,14 @@ export default async function Dashboard() {
                   {recent.map((r) => (
                     <li key={r.id}>
                       <Link href={`/inbox/${r.id}`} className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-[var(--surface)]">
-                        <span className="truncate text-sm">{r.title ?? "Scanning trends…"}</span>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm">{r.title ?? "Scanning trends…"}</span>
+                          {r.trigger === "schedule" && (
+                            <span className="shrink-0 rounded-full border border-[var(--line)] px-1.5 text-[10px] text-[var(--ink-faint)]" title="Started by the channel's schedule">
+                              Scheduled
+                            </span>
+                          )}
+                        </span>
                         <StatusPill status={r.status} />
                       </Link>
                     </li>
@@ -101,5 +111,25 @@ export default async function Dashboard() {
         </div>
       </RunEventsProvider>
     </div>
+  );
+}
+
+function ScheduleLine({ channel }: { channel: Parameters<typeof scheduleSummary>[0] & { id: string } }) {
+  const s = scheduleSummary(channel, new Date());
+  return (
+    <p className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--ink-soft)]" data-testid="schedule-line">
+      <CalendarClock size={15} className={s.state === "on" ? "text-brand-fg" : "text-[var(--ink-faint)]"} />
+      {s.state === "on" ? (
+        <span>
+          Next scheduled run: <span className="font-medium text-[var(--ink)]">{s.next ?? "none in the next two weeks"}</span>
+        </span>
+      ) : (
+        <span>No schedule. Runs start when you press Find trends now.</span>
+      )}
+      {s.note && <span className="text-turn">{s.note}</span>}
+      <Link href={`/channels/${channel.id}#schedule`} className="text-[var(--ink-faint)] underline-offset-2 hover:text-[var(--ink)] hover:underline">
+        {s.state === "on" ? "Edit schedule" : "Set a schedule"}
+      </Link>
+    </p>
   );
 }

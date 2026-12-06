@@ -1,7 +1,7 @@
 "use server";
 
 import { channels, runs } from "@viralforge/db";
-import { enqueueGraphJob } from "@viralforge/core/queues";
+import { enqueueGraphJob, syncChannelSchedule } from "@viralforge/core/queues";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { parseChannelForm } from "@/lib/channel-form";
@@ -49,5 +49,10 @@ export async function updateChannelAction(id: string, _prev: ChannelFormState, f
     throw err;
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Channel saved" };
+  try {
+    await syncChannelSchedule(id, { enabled: settings.scheduleEnabled, days: settings.scheduleDays, times: settings.scheduleTimes, timezone: settings.timezone }, { redisUrl: env.REDIS_URL });
+  } catch {
+    return { ok: false, message: "Channel saved, but the schedule couldn't reach the job queue. It will apply when the worker next starts." };
+  }
+  return { ok: true, message: settings.scheduleEnabled ? "Channel and schedule saved" : "Channel saved" };
 }

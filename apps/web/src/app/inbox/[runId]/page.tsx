@@ -57,7 +57,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
       {run.status === "awaiting_gate_b" && approved && view.video && (
         <Card>
           <h2 className="mb-4 font-semibold">Final check</h2>
-          <GateB runId={runId} draft={approved} video={view.video} channelHandle={view.channel?.handle ?? "your channel"} />
+          <GateB runId={runId} draft={approved} video={view.video} channelHandle={view.channel?.handle ?? "your channel"} timezone={view.channel?.timezone ?? "Asia/Kolkata"} />
         </Card>
       )}
 
@@ -66,7 +66,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           <h2 className="font-semibold">Uploaded</h2>
           <p className="text-sm">
             <a href={view.upload.url} target="_blank" rel="noreferrer" className="text-brand-fg hover:underline ">{view.upload.url}</a>{" "}
-            <span className="text-[var(--ink-soft)]">({view.upload.privacyStatus}{view.upload.publishAt ? `, goes public ${new Date(view.upload.publishAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""})</span>
+            <span className="text-[var(--ink-soft)]">({view.upload.privacyStatus}{view.upload.publishAt ? `, goes public ${new Date(view.upload.publishAt).toLocaleString("en-IN", { timeZone: view.channel?.timezone ?? "Asia/Kolkata" })}` : ""})</span>
           </p>
           <p data-testid="upload-video-id" className="font-mono text-xs text-[var(--ink-faint)]">{view.upload.videoId}</p>
           {!view.upload.syntheticFlagSet && (
@@ -79,7 +79,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
       )}
 
       {run.status === "blocked" && view.upload?.pendingPublic && (
-        <Card><DisclosureCard runId={runId} videoUrl={view.upload.url} pending={view.upload.pendingPublic} /></Card>
+        <Card><DisclosureCard timezone={view.channel?.timezone ?? "Asia/Kolkata"} runId={runId} videoUrl={view.upload.url} pending={view.upload.pendingPublic} /></Card>
       )}
 
       {run.status === "blocked" && !view.upload?.pendingPublic && (

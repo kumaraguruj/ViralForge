@@ -3,6 +3,7 @@
 import type { ChannelRow } from "@viralforge/db";
 import { useActionState, useEffect, useState } from "react";
 import { MAX_CTA_CHARS, renderCta } from "@viralforge/core/text/cta";
+import { ScheduleSection } from "./schedule-section";
 import { updateChannelAction, type ChannelFormState } from "@/app/actions";
 import { Button } from "./ui/button";
 import { useToast } from "./toaster";
@@ -136,6 +137,8 @@ export function ChannelForm({ channel }: { channel: FormChannel }) {
           )}
         </div>
       </Section>
+
+      <ScheduleSection channel={channel} />
 
       <Section title="Publishing">
         <Field label="Composio connected account id" hint="From the Composio dashboard, under the connected YouTube account. Changing it requires verifying again.">

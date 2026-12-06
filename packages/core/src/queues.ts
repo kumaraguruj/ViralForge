@@ -1,5 +1,6 @@
 import { Queue } from "bullmq";
 import type { ResumeValue } from "./graph";
+import { scheduleCrons, type ChannelSchedule } from "./schedule";
 
 export const GRAPH_QUEUE = "graph";
 export const PUBLISH_FLIP_QUEUE = "publish-flip";
@@ -68,4 +69,28 @@ export async function enqueuePublishFlip(job: PublishFlipJob, publishAt: Date, t
 export async function closeQueues(): Promise<void> {
   await Promise.all([...queues.values()].map((q) => q.close()));
   queues.clear();
+}
+
+export const SCHEDULE_QUEUE = "scheduled-runs";
+export type ScheduledRunJob = { channelId: string };
+
+/**
+ * Makes the channel's BullMQ job schedulers match its schedule: one per start time, in the channel's time zone.
+ * Schedulers for times no longer listed are removed; an off schedule removes them all. Returns how many remain.
+ */
+export async function syncChannelSchedule(channelId: string, schedule: ChannelSchedule, target: QueueTarget): Promise<number> {
+  const q = queueFor(SCHEDULE_QUEUE, target);
+  const want = scheduleCrons(channelId, schedule);
+  const existing = await q.getJobSchedulers(0, -1);
+  for (const s of existing) {
+    if (s.key.startsWith(`run:${channelId}:`) && !want.some((w) => w.key === s.key)) await q.removeJobScheduler(s.key);
+  }
+  for (const w of want) {
+    await q.upsertJobScheduler(
+      w.key,
+      { pattern: w.pattern, tz: w.tz },
+      { name: "scheduled-run", data: { channelId } satisfies ScheduledRunJob, opts: { removeOnComplete: 200, removeOnFail: 200 } },
+    );
+  }
+  return want.length;
 }

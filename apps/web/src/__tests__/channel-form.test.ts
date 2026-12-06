@@ -18,6 +18,7 @@ const base = {
   tonePresets: ["sarcastic", "deadpan"],
   closingCta: "  Comment below and subscribe to {channel}!  ",
   topicsMode: "only",
+  timezone: "Asia/Kolkata",
 };
 
 describe("parseChannelForm", () => {
@@ -38,6 +39,10 @@ describe("parseChannelForm", () => {
         allowTanglish: false,
         closingCta: "Comment below and subscribe to {channel}!",
         topicsOnly: true,
+        scheduleEnabled: false,
+        scheduleDays: [],
+        scheduleTimes: [],
+        timezone: "Asia/Kolkata",
       },
     });
   });
@@ -66,6 +71,30 @@ describe("parseChannelForm", () => {
 
   it("caps the sign-off so it can't eat the Short's runtime", () => {
     expect(parseChannelForm(form({ ...base, closingCta: "x".repeat(161) }))).toMatchObject({ ok: false, message: expect.stringMatching(/Closing/) });
+  });
+});
+
+describe("parseChannelForm: schedule", () => {
+  const on = { ...base, scheduleEnabled: "on", scheduleDays: ["1", "3", "5"], scheduleTimes: ["18:30", "08:00", "08:00", ""] };
+
+  it("parses days and times, sorting and de-duplicating the times", () => {
+    expect(parseChannelForm(form(on))).toMatchObject({ ok: true, data: { scheduleEnabled: true, scheduleDays: [1, 3, 5], scheduleTimes: ["08:00", "18:30"], timezone: "Asia/Kolkata" } });
+  });
+
+  it("needs at least one day and one time when it's switched on", () => {
+    expect(parseChannelForm(form({ ...on, scheduleDays: [] }))).toMatchObject({ ok: false, message: expect.stringMatching(/day/) });
+    expect(parseChannelForm(form({ ...on, scheduleTimes: [""] }))).toMatchObject({ ok: false, message: expect.stringMatching(/time/) });
+  });
+
+  it("rejects a bad time, a bad day, too many times and an unknown time zone", () => {
+    expect(parseChannelForm(form({ ...on, scheduleTimes: ["25:00"] }))).toMatchObject({ ok: false, message: expect.stringMatching(/time/i) });
+    expect(parseChannelForm(form({ ...on, scheduleDays: ["9"] }))).toMatchObject({ ok: false, message: expect.stringMatching(/day/i) });
+    expect(parseChannelForm(form({ ...on, scheduleTimes: ["01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00"] }))).toMatchObject({ ok: false, message: expect.stringMatching(/6 start times/) });
+    expect(parseChannelForm(form({ ...on, timezone: "Mars/Olympus" }))).toMatchObject({ ok: false, message: expect.stringMatching(/time zone/i) });
+  });
+
+  it("keeps the days and times you set even while the schedule is off", () => {
+    expect(parseChannelForm(form({ ...on, scheduleEnabled: "" }))).toMatchObject({ ok: true, data: { scheduleEnabled: false, scheduleDays: [1, 3, 5], scheduleTimes: ["08:00", "18:30"] } });
   });
 });
 
