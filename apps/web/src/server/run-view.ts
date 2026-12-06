@@ -36,6 +36,7 @@ export async function getRunView(runId: string) {
     })),
     video: job?.videoPath ? { src: mediaUrl(job.videoPath), thumbnail: job.thumbnailPath ? mediaUrl(job.thumbnailPath) : null } : null,
     upload: (upload?.result as UploadResult | null) ?? null,
+    uploadedAt: upload?.updatedAt.toISOString() ?? null,
   };
 }
 

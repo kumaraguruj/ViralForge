@@ -10,6 +10,7 @@ import { TrendRadar } from "@/components/inbox/trend-radar";
 import { GateA } from "@/components/inbox/gate-a";
 import { GateB } from "@/components/inbox/gate-b";
 import { DisclosureCard } from "@/components/inbox/disclosure-card";
+import { UploadedCard } from "@/components/inbox/uploaded-card";
 import { RetryButton } from "@/components/inbox/retry-button";
 import { canResume } from "@/lib/retry";
 import Link from "next/link";
@@ -62,8 +63,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
       )}
 
       {run.status === "done" && view.upload && (
-        <Card className="space-y-2">
-          <h2 className="font-semibold">Uploaded</h2>
+        <UploadedCard uploadedAt={view.uploadedAt}>
           <p className="text-sm">
             <a href={view.upload.url} target="_blank" rel="noreferrer" className="text-brand-fg hover:underline ">{view.upload.url}</a>{" "}
             <span className="text-[var(--ink-soft)]">({view.upload.privacyStatus}{view.upload.publishAt ? `, goes public ${new Date(view.upload.publishAt).toLocaleString("en-IN", { timeZone: view.channel?.timezone ?? "Asia/Kolkata" })}` : ""})</span>
@@ -75,7 +75,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
             </p>
           )}
           {!view.upload.thumbnailSet && <p className="text-sm text-[var(--ink-soft)]">The custom thumbnail wasn’t set. Phone-verify the channel to allow custom thumbnails.</p>}
-        </Card>
+        </UploadedCard>
       )}
 
       {run.status === "blocked" && view.upload?.pendingPublic && (

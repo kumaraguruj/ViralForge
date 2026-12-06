@@ -72,7 +72,7 @@ function BeatScrubber({ script, active, onActive }: { script: ContentDraft["scri
               onMouseEnter={() => onActive(i)}
               onFocus={() => onActive(i)}
               onClick={(e) => (e.stopPropagation(), onActive(i))}
-              className={cn("relative h-full rounded transition-all", b.punchline ? "bg-brand/45" : "bg-[var(--line)]", active === i && (b.punchline ? "bg-brand" : "bg-[var(--ink-faint)]"))}
+              className={cn("relative h-full rounded transition-colors duration-150", b.punchline ? "bg-brand/45" : "bg-[var(--line)]", active === i && (b.punchline ? "bg-brand" : "bg-[var(--ink-faint)]"))}
               style={{ flexGrow: Math.max(0.4, end - b.t) }}
             >
               {b.punchline && <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[10px]">✦</span>}
@@ -146,7 +146,7 @@ export function GateA({ runId, drafts }: { runId: string; drafts: { draft: Conte
               data-testid={`draft-${i + 1}`}
               aria-selected={isSel}
               onClick={() => setSelected(i)}
-              className={cn("glass flex cursor-pointer flex-col rounded-2xl p-5 transition", isSel ? "border-turn/70 shadow-[0_0_0_1px_rgba(245,158,11,0.35),0_20px_40px_-20px_rgba(245,158,11,0.5)]" : "hover:border-brand/40")}
+              className={cn("glass flex cursor-pointer flex-col rounded-2xl p-5", isSel ? "border-turn/70 shadow-[0_0_0_1px_rgba(245,158,11,0.35),0_20px_40px_-20px_rgba(245,158,11,0.5)]" : "hover:border-brand/40")}
             >
               <header className="flex items-start justify-between gap-2">
                 <div>

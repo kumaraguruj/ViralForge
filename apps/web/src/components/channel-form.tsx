@@ -75,7 +75,7 @@ export function ChannelForm({ channel }: { channel: FormChannel }) {
               { v: "prefer", label: "Prefer these topics", hint: "Matching trends come first; others fill the list" },
               { v: "only", label: "Only these topics", hint: "Trends about anything else are skipped" },
             ].map((o) => (
-              <label key={o.v} className="flex cursor-pointer gap-2 rounded-lg border border-[var(--line)] p-3 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10">
+              <label key={o.v} className="vf-select flex cursor-pointer gap-2 rounded-lg border border-[var(--line)] p-3 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10">
                 <input type="radio" name="topicsMode" value={o.v} defaultChecked={(channel.topicsOnly ? "only" : "prefer") === o.v} className="mt-0.5 accent-brand" />
                 <span>
                   <span className="block font-medium">{o.label}</span>
@@ -98,7 +98,7 @@ export function ChannelForm({ channel }: { channel: FormChannel }) {
           <legend className="text-sm font-medium">Tone presets</legend>
           <div className="flex flex-wrap gap-2">
             {TONES.map((t) => (
-              <label key={t} className="flex cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10">
+              <label key={t} className="vf-select flex cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10">
                 <input type="checkbox" name="tonePresets" value={t} defaultChecked={channel.tonePresets.includes(t)} className="accent-brand" />
                 {t}
               </label>

@@ -101,13 +101,10 @@ body {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+/* Motion tokens: strong curves, because the built-in ones are too weak for UI. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 /* ── Agent console motion ─────────────────────────────────────────── */
@@ -161,4 +158,71 @@ body {
 .vf-spoke {
   stroke-dasharray: 6 3;
   animation: vf-spoke 0.8s linear infinite;
+}
+
+/* ── Interaction motion ───────────────────────────────────────────── */
+
+/* Press feedback: the button heard you. */
+.vf-press {
+  transition-property: transform, background-color, border-color, color, filter, box-shadow, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out);
+}
+.vf-press:active:not(:disabled) { transform: scale(0.97); }
+
+/* Dialogs: overlay fades, panel settles from just below full size. Radix waits for the exit animation. */
+@keyframes vf-fade-in { from { opacity: 0; } }
+@keyframes vf-fade-out { to { opacity: 0; } }
+@keyframes vf-dialog-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes vf-dialog-out { to { opacity: 0; transform: scale(0.96); } }
+.vf-overlay[data-state="open"] { animation: vf-fade-in 200ms var(--ease-out); }
+.vf-overlay[data-state="closed"] { animation: vf-fade-out 150ms var(--ease-out); }
+.vf-dialog[data-state="open"] { animation: vf-dialog-in 200ms var(--ease-out); }
+.vf-dialog[data-state="closed"] { animation: vf-dialog-out 150ms var(--ease-out); }
+
+/* Selection controls: chips and radio cards change state with a short colour fade. */
+.vf-select {
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: 150ms;
+  transition-timing-function: ease;
+}
+
+/* A field you just added fades in from just below full size instead of appearing. */
+.vf-enter {
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Success: one ring that radiates once from the check mark. */
+@keyframes vf-ring-once { from { transform: scale(1); opacity: 0.6; } to { transform: scale(1.8); opacity: 0; } }
+.vf-ring-once::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--brand);
+  animation: vf-ring-once 700ms var(--ease-out) 250ms both;
+}
+
+/* Reduced motion: fewer and gentler, not zero. Drop movement and looping decoration; keep fades and colour. */
+@media (prefers-reduced-motion: reduce) {
+  .vf-spin-ring,
+  .vf-pulse::before,
+  .vf-flow-x,
+  .vf-flow-y,
+  .vf-spoke,
+  .vf-caret::after,
+  .vf-skeleton,
+  .vf-ring-once::after,
+  .animate-pulse { animation: none; }
+  .vf-press:active:not(:disabled) { transform: none; }
+  .vf-dialog[data-state="open"] { animation-name: vf-fade-in; }
+  .vf-dialog[data-state="closed"] { animation-name: vf-fade-out; }
+  .vf-enter {
+    transition: opacity 200ms ease;
+    @starting-style { opacity: 0; transform: none; }
+  }
 }

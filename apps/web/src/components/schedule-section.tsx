@@ -30,10 +30,13 @@ function zones(current: string): string[] {
 export function ScheduleSection({ channel }: { channel: Pick<ChannelRow, "scheduleEnabled" | "scheduleDays" | "scheduleTimes" | "timezone"> }) {
   const [enabled, setEnabled] = useState(channel.scheduleEnabled);
   const [days, setDays] = useState<number[]>(channel.scheduleDays);
-  const [times, setTimes] = useState<string[]>(channel.scheduleTimes.length ? channel.scheduleTimes : ["08:00"]);
+  // Each field keeps a stable id; only fields added after load get the entrance, so nothing animates on page load.
+  const [times, setTimes] = useState<{ id: number; value: string; added: boolean }[]>(() =>
+    (channel.scheduleTimes.length ? channel.scheduleTimes : ["08:00"]).map((value, id) => ({ id, value, added: false })),
+  );
   const [timezone, setTimezone] = useState(channel.timezone);
   const allZones = useMemo(() => zones(channel.timezone), [channel.timezone]);
-  const upcoming = enabled ? nextRuns({ enabled, days, times: times.filter(Boolean), timezone }, new Date(), 3) : [];
+  const upcoming = enabled ? nextRuns({ enabled, days, times: times.map((t) => t.value).filter(Boolean), timezone }, new Date(), 3) : [];
 
   return (
     <section id="schedule" className="scroll-mt-6 space-y-4" data-testid="schedule-section">
@@ -46,12 +49,12 @@ export function ScheduleSection({ channel }: { channel: Pick<ChannelRow, "schedu
         Start runs automatically
       </label>
 
-      <div className={enabled ? "grid gap-5 md:grid-cols-2" : "grid gap-5 opacity-60 md:grid-cols-2"}>
+      <div className={`grid gap-5 transition-opacity duration-200 ease-[var(--ease-out)] md:grid-cols-2 ${enabled ? "" : "opacity-60"}`}>
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Days</legend>
           <div className="flex flex-wrap gap-2">
             {DAYS.map((d) => (
-              <label key={d.v} className="flex cursor-pointer items-center rounded-full border border-[var(--line)] px-3 py-1 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand/50">
+              <label key={d.v} className="vf-select flex cursor-pointer items-center rounded-full border border-[var(--line)] px-3 py-1 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand/50">
                 <input
                   type="checkbox"
                   name="scheduleDays"
@@ -84,24 +87,24 @@ export function ScheduleSection({ channel }: { channel: Pick<ChannelRow, "schedu
           <legend className="text-sm font-medium">Start times</legend>
           <div className="flex flex-wrap items-center gap-2">
             {times.map((t, i) => (
-              <span key={i} className="flex items-center gap-1">
+              <span key={t.id} className={`flex items-center gap-1 ${t.added ? "vf-enter" : ""}`}>
                 <input
                   type="time"
                   name="scheduleTimes"
-                  value={t}
+                  value={t.value}
                   aria-label={`Start time ${i + 1}`}
-                  onChange={(e) => setTimes((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
+                  onChange={(e) => setTimes((cur) => cur.map((x) => (x.id === t.id ? { ...x, value: e.target.value } : x)))}
                   className={input}
                 />
                 {times.length > 1 && (
-                  <button type="button" aria-label={`Remove start time ${i + 1}`} onClick={() => setTimes((cur) => cur.filter((_, j) => j !== i))} className="grid size-8 place-items-center rounded-lg text-[var(--ink-faint)] hover:text-[var(--ink)]">
+                  <button type="button" aria-label={`Remove start time ${i + 1}`} onClick={() => setTimes((cur) => cur.filter((x) => x.id !== t.id))} className="grid size-8 place-items-center rounded-lg text-[var(--ink-faint)] hover:text-[var(--ink)]">
                     <X size={14} />
                   </button>
                 )}
               </span>
             ))}
             {times.length < MAX_SCHEDULE_TIMES && (
-              <button type="button" onClick={() => setTimes((cur) => [...cur, ""])} className="flex h-10 items-center gap-1 rounded-lg border border-dashed border-[var(--line)] px-3 text-sm text-[var(--ink-soft)] hover:text-[var(--ink)]">
+              <button type="button" onClick={() => setTimes((cur) => [...cur, { id: Math.max(-1, ...cur.map((x) => x.id)) + 1, value: "", added: true }])} className="flex h-10 items-center gap-1 rounded-lg border border-dashed border-[var(--line)] px-3 text-sm text-[var(--ink-soft)] hover:text-[var(--ink)]">
                 <Plus size={14} /> Add time
               </button>
             )}
