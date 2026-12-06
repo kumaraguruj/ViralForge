@@ -132,7 +132,7 @@ export function GateA({ runId, drafts }: { runId: string; drafts: { draft: Conte
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 @3xl:grid-cols-3">
         {drafts.map(({ draft: d, versions }, i) => {
           const e = edits[d.id] ?? {};
           const shown = { ...d, ...e } as ContentDraft;

@@ -66,3 +66,9 @@ export async function recentRuns(limit = 6) {
     .orderBy(desc(runs.createdAt))
     .limit(limit);
 }
+
+/** What the top bar needs on every page: today's remaining YouTube uploads for the channel. */
+export async function uploadsLeft(channelId: string): Promise<number | null> {
+  const q = await quotaRemaining(db, channelId, new Date());
+  return q?.uploads ?? null;
+}

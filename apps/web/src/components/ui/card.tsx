@@ -1,8 +1,26 @@
-import type { HTMLAttributes } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("glass rounded-2xl p-6", className)} {...props} />;
+}
+
+/**
+ * A flat section: a heading and its content on the page itself, no box. Use Card only for the one or two
+ * things that need your attention; everything secondary sits in a Section so the page has a clear lead.
+ */
+export function Section({ title, aside, className, children, ...props }: HTMLAttributes<HTMLElement> & { title?: string; aside?: ReactNode }) {
+  return (
+    <section className={cn("border-t border-[var(--line)] pt-5", className)} {...props}>
+      {(title || aside) && (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          {title && <h2 className="text-base">{title}</h2>}
+          {aside}
+        </div>
+      )}
+      {children}
+    </section>
+  );
 }
 
 export function Badge({ className, tone = "neutral", ...props }: HTMLAttributes<HTMLSpanElement> & { tone?: "neutral" | "good" | "warn" | "bad" | "accent" }) {

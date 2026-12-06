@@ -3,11 +3,13 @@
 import type { TrendCandidate } from "@viralforge/core/schemas/index";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
-import { radarPoint } from "@/lib/ui-helpers";
+import { radarPoint, sweepDelay } from "@/lib/ui-helpers";
 import { Button } from "../ui/button";
 import { useResume } from "./use-resume";
 
-const SIZE = 280;
+const SIZE = 300;
+/** One full turn of the beam. Blips appear on the first pass and ping on every pass after. */
+const SWEEP_SEC = 4;
 const R = SIZE / 2;
 const compact = (n?: number) => (n === undefined ? "—" : new Intl.NumberFormat("en-IN", { notation: "compact" }).format(n));
 
@@ -41,32 +43,37 @@ export function TrendRadar({ runId, candidates, canPick }: { runId: string; cand
           <line x1={R} y1="0" x2={R} y2={SIZE} stroke="var(--line)" />
           <line x1="0" y1={R} x2={SIZE} y2={R} stroke="var(--line)" />
         </svg>
-        <div className="absolute inset-0 origin-center" style={{ animation: "vf-sweep 4s linear infinite" }} aria-hidden>
-          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full">
-            <path d={`M${R},${R} L${SIZE},${R} A${R},${R} 0 0,0 ${R + R * Math.cos(-Math.PI / 5)},${R + R * Math.sin(-Math.PI / 5)} Z`} fill="url(#vf-sweep)" />
-          </svg>
-        </div>
+        {/* The beam: a conic trail behind a bright leading edge, rotating clockwise from 3 o'clock. */}
+        <div className="vf-radar-beam absolute inset-0 rounded-full" style={{ animationDuration: `${SWEEP_SEC}s` }} aria-hidden />
+        {/* The Scout at the centre, sending out a slow pulse. */}
+        <span className="vf-radar-core absolute left-1/2 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--ag-scout)]" aria-hidden />
         {candidates.map((c, i) => {
           const p = radarPoint(i, c.viralScore, top, R - 10, candidates.length > 1 ? bottom : 0);
           // Whole pixels, so the server and the browser render identical styles.
           const size = Math.round(8 + 10 * Math.sqrt((c.metrics.views ?? 1) / maxViews));
           const isHover = hover === i;
+          const x = Math.round(p.x + 10);
+          const y = Math.round(p.y + 10);
+          // The beam finds each topic: it appears on the first pass and pings each time the beam returns.
+          const delay = Math.round(sweepDelay(x - R, y - R, SWEEP_SEC) * 1000) / 1000;
           return (
             <motion.button
               key={c.id}
               type="button"
-              initial={{ scale: 0, opacity: 0 }}
+              initial={{ scale: 0.6, opacity: 0 }}
               animate={{ scale: isHover ? 1.35 : 1, opacity: 1 }}
-              transition={{ delay: 0.2 + i * 0.08, type: "spring", stiffness: 220, damping: 16 }}
+              transition={{ opacity: { delay, duration: 0.25 }, scale: isHover ? { type: "spring", duration: 0.3, bounce: 0.2 } : { delay, type: "spring", duration: 0.45, bounce: 0.3 } }}
               onMouseEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               onMouseLeave={() => setHover(null)}
               onClick={() => canPick && !pending && send({ type: "pickCandidate", candidateId: c.id }, "Topic picked. The Director is briefing the Writer")}
               aria-label={`${i + 1}. ${c.title}, viral score ${c.viralScore.toFixed(2)}${canPick ? ". Pick this topic" : ""}`}
-              className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--bg)]"
+              className="vf-blip absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--bg)]"
               style={{
-                left: Math.round(p.x + 10),
-                top: Math.round(p.y + 10),
+                ["--blip-delay" as string]: `${delay}s`,
+                ["--blip" as string]: i === 0 ? "var(--brand)" : "var(--ag-scout)",
+                left: x,
+                top: y,
                 width: size,
                 height: size,
                 background: i === 0 ? "linear-gradient(135deg,var(--brand),var(--brand-2))" : "var(--ag-scout)",

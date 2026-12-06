@@ -21,7 +21,7 @@ export function GateB({ runId, draft, video, channelHandle, timezone }: { runId:
   const meta = () => ({ title: title.trim(), description, tags: tags.split(",").map((t) => t.trim()).filter(Boolean) });
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_1fr]">
+    <div className="grid gap-6 @3xl:grid-cols-[minmax(0,320px)_1fr]">
       <div className="mx-auto w-full max-w-[360px]">
         <video data-testid="final-video" src={video.src} controls playsInline preload="metadata" className="aspect-[9/16] w-full rounded-2xl border border-[var(--line)] bg-black object-cover" />
       </div>

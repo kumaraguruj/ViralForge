@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/bricolage-grotesque";
 @import "@fontsource-variable/jetbrains-mono";
 @import "@fontsource/noto-sans-tamil/400.css";
 @import "@fontsource/noto-sans-tamil/700.css";
@@ -9,6 +10,8 @@
 @theme {
   --font-sans: "Inter Variable", "Noto Sans Tamil", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  /* Headings: a grotesque with character, so titles read as a studio's, not a template's. */
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", "Noto Sans Tamil", ui-sans-serif, sans-serif;
   --spacing: 0.25rem;
 }
 
@@ -226,3 +229,62 @@ body {
     @starting-style { opacity: 0; transform: none; }
   }
 }
+
+/* ── Type scale ──────────────────────────────────────────────────── */
+h1, h2 {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
+}
+h1 { font-weight: 650; line-height: 1.1; }
+h2 { font-weight: 600; line-height: 1.25; }
+
+/* ── Topic radar ─────────────────────────────────────────────────── */
+@keyframes vf-beam { to { transform: rotate(360deg); } }
+.vf-radar-beam {
+  /* conic 0deg is 12 o'clock; from 90deg starts the gradient at 3 o'clock, brightest at the leading edge. */
+  background: conic-gradient(
+    from 90deg,
+    transparent 0deg 290deg,
+    color-mix(in oklab, var(--ag-scout) 6%, transparent) 300deg,
+    color-mix(in oklab, var(--ag-scout) 34%, transparent) 359deg,
+    color-mix(in oklab, var(--ag-scout) 80%, transparent) 360deg
+  );
+  -webkit-mask: radial-gradient(circle, #000 calc(70.7% - 1px), transparent 70.7%);
+  mask: radial-gradient(circle, #000 calc(70.7% - 1px), transparent 70.7%);
+  animation: vf-beam linear infinite;
+}
+@keyframes vf-core { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ag-scout) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 26px transparent; } }
+.vf-radar-core { animation: vf-core 2.4s var(--ease-out) infinite; }
+/* Each blip pings as the beam passes it; the delay lines the ping up with the beam. */
+@keyframes vf-blip { 0% { transform: scale(1); opacity: 0.8; } 18%, 100% { transform: scale(2.8); opacity: 0; } }
+.vf-blip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid var(--blip);
+  opacity: 0;
+  animation: vf-blip 4s var(--ease-out) var(--blip-delay, 0s) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-radar-beam { animation: none; opacity: 0.6; }
+  .vf-radar-core, .vf-blip::after { animation: none; }
+}
+
+/* ── Agent flow canvas (React Flow), themed with the app's tokens ─── */
+.vf-flow .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--line);
+  --xy-controls-button-background-color: var(--surface-strong);
+  --xy-controls-button-background-color-hover: var(--surface);
+  --xy-controls-button-color: var(--ink-soft);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: 0 0 0 1px var(--line);
+  --xy-attribution-background-color: transparent;
+}
+.vf-flow .react-flow__attribution a { color: var(--ink-faint); font-size: 9px; }
+.vf-flow .react-flow__node { cursor: grab; }
+.vf-flow .react-flow__node.dragging { cursor: grabbing; }
+.vf-flow .react-flow__controls { border-radius: 0.6rem; overflow: hidden; }

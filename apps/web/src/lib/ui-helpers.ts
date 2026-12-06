@@ -36,3 +36,12 @@ export function filterCommands<C extends Command>(commands: C[], query: string):
     return words.every((w) => hay.includes(w));
   });
 }
+
+/**
+ * Seconds into one sweep when a clockwise beam that starts at 3 o'clock reaches a point at (dx, dy) from the
+ * centre (screen coordinates: y grows downward). Lets each blip appear and ping exactly as the beam passes.
+ */
+export function sweepDelay(dx: number, dy: number, periodSec: number): number {
+  const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+  return (deg / 360) * periodSec;
+}

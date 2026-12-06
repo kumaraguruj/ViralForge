@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { AppShell } from "@/components/app-shell";
 import { Toaster } from "@/components/toaster";
 import { CommandPalette } from "@/components/command-palette";
-import { inboxCount, latestRun, listChannels } from "@/server/queries";
+import { inboxCount, latestRun, listChannels, uploadsLeft } from "@/server/queries";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "ViralForge", description: "A multi-agent studio that turns trending topics into original comedy Shorts" };
@@ -26,7 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <Toaster>
           {session?.user ? (
             <>
-              <AppShell inbox={await inboxCount()} channel={channel ? { id: channel.id, handle: channel.handle, displayName: channel.displayName } : null}>{children}</AppShell>
+              <AppShell inbox={await inboxCount()} channel={channel ?? null} uploads={channel ? await uploadsLeft(channel.id) : null}>{children}</AppShell>
               <CommandPalette channelId={channel?.id ?? null} latestRunId={latest?.id ?? null} />
             </>
           ) : (
